@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { destinazioneSicura } from "@/lib/auth/destinazione";
+import { ORIGINE_PROD, RITORNO_DEV } from "@/lib/sync/config";
 
 const COOKIE_NAME = "session";
 
@@ -69,7 +70,15 @@ function costruisciCsp(nonce: string): string {
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    /*
+      Le due origini dell'app, oltre a 'self': la copia dei dati fra
+      produzione e sviluppo passa da un modulo che rimanda all'altra (vedi
+      src/lib/sync/config.ts). Con la pagina già pronta è una navigazione e la
+      CSP non c'entra, ma un tocco prima che il JavaScript sia arrivato invia
+      il modulo davvero, e Chrome e Safari applicano form-action anche al
+      redirect che segue: senza queste due voci il giro si fermava lì.
+    */
+    `form-action 'self' ${ORIGINE_PROD} ${new URL(RITORNO_DEV).origin}`,
     "frame-ancestors 'none'",
     // Niente `upgrade-insecure-requests`: in produzione è già tutto HTTPS (con
     // HSTS a rinforzo) e in locale (`next dev` su http://localhost) quella
@@ -123,7 +132,14 @@ export async function middleware(request: NextRequest) {
       autorizzando, e il rimando al login e' il comportamento voluto.
     */
     pathname.startsWith("/.well-known/oauth-") ||
-    pathname === "/oauth/token";
+    pathname === "/oauth/token" ||
+    /*
+      Lo scambio della copia verso sviluppo: chi chiama è il Worker di
+      sviluppo, non un browser, e a dire di chi sono i dati è il codice
+      monouso nato dal consenso (vedi src/lib/sync/config.ts). La pagina del
+      consenso (/sync/autorizza) invece vuole la sessione, come quella OAuth.
+    */
+    pathname === "/api/sync/esporta";
 
   /** La schermata di attesa: serve una sessione, ma non un account approvato. */
   const isAttesa = pathname.startsWith("/in-attesa");

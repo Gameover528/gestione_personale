@@ -4,7 +4,7 @@
 
 Fatto il 22/10/2026 su `main` @ `63ca41e`.
 
-**Stato al 27/10/2026**, verificato sul codice a `develop` @ `2ab1c50` più il quarto giro: 25 voci fatte e spuntate, 12 fatte in parte (◐, con cosa manca), 152 aperte. Ogni voce toccata ha una riga con il commit che l'ha sistemata.
+**Stato al 09/11/2026**, verificato sul codice a `develop` @ `2ab1c50` più il quarto giro e SIC-04: 26 voci fatte e spuntate, 12 fatte in parte (◐, con cosa manca), 151 aperte. Ogni voce toccata ha una riga con il commit che l'ha sistemata.
 
 **Come è stato fatto.** Dodici revisori hanno letto il codice da prospettive diverse: accesso, bollette, alimentazione, esercizio, impostazioni, grafica, sicurezza e legale, affidabilità, accessibilità, concorrenti, flussi, commerciale. Hanno prodotto 317 osservazioni. Un verificatore scettico per revisore le ha ricontrollate sul codice: 314 confermate o ridimensionate, 3 smentite. Le voci doppie sono state unite in 177, e un critico ha cercato cosa mancava (11 voci in più). Infine un giro dal vivo da telefono con un utente appena creato, e un controllo a mano di 10 delle voci più pesanti, risultate vere tutte e 10.
 
@@ -145,8 +145,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
   <sub>Evidenza: lib/auth/roles.ts:21-25; impostazioni/queries.ts:48-63, :206-239; UtentiSettings.tsx:110-115; ProfiloSettings.tsx:335-339; ricerca 'must_change|deve_cambiare|audit' in src e d1: nessun risultato</sub>
 
-- [ ] **SIC-04 · Il Worker di sviluppo pubblico può leggere e scrivere il database di produzione**  
+- [x] **SIC-04 · Il Worker di sviluppo pubblico può leggere e scrivere il database di produzione**  
   🟠 alta · sforzo M (1-2 giorni) · Infrastruttura (wrangler, deploy)
+
+  > ✅ **Fatta** · 09/11/2026. Tolto DB_PROD: sviluppo chiede i dati con un consenso dato in produzione (codice monouso da 60 secondi, PKCE, ritorno solo all'indirizzo di sviluppo) e riceve da /api/sync/esporta solo i dati di chi ha confermato. Spenti anche gli URL per versione, che tenevano raggiungibili le versioni vecchie con il binding. Vale da quando la stessa versione è su main e develop.
 
   L'ambiente dev, pubblicato a ogni push su develop, ha il binding DB_PROD. La 'sola lettura' è solo una convenzione. Qualsiasi difetto del codice di sviluppo espone i dati sanitari dei clienti, comprese le sessioni salvate in chiaro.
 

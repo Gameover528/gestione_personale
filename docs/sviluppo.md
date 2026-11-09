@@ -61,6 +61,18 @@ npx wrangler tail
 npx wrangler d1 export gestione-personale-db --remote --output=backup.sql
 ```
 
+### Portare i propri dati da produzione a sviluppo
+
+Il worker di sviluppo **non ha accesso** al database di produzione: fino a novembre 2026 aveva il binding `DB_PROD`, cioè lettura e scrittura su tutti i dati veri a ogni push su `develop` (audit, SIC-04). Adesso c'è un giro di consenso, lo stesso delle chat collegate:
+
+1. su sviluppo, Impostazioni › Backup › **Sincronizza ora** (solo superadmin) apre la pagina `/sync/autorizza` di produzione;
+2. lì, entrati come superadmin, **Consenti** crea un codice monouso da 60 secondi, legato a PKCE, che torna solo a `https://gestione-personale-dev…/api/sync/ritorno`;
+3. sviluppo scambia il codice con `POST /api/sync/esporta` di produzione (via il service binding `PROD`) e riceve solo i dati di chi ha dato il consenso, che sostituiscono i suoi su sviluppo.
+
+Gli indirizzi ammessi stanno in `src/lib/sync/config.ts`. Il giro funziona solo se **produzione e sviluppo hanno la stessa versione** di questo codice: dopo un push su `develop` la copia riparte quando la stessa versione arriva su `main`.
+
+**In locale** una sola istanza fa da tutte e due le parti: parti da `http://127.0.0.1:3000/impostazioni/backup` (sviluppo) ed entra anche su `http://localhost:3000` (produzione). Servono due origini diverse: partendo da `localhost` Next segue il redirect dal server e il cookie dello stato non arriva.
+
 ---
 
 ## Migrazioni: si applicano a mano

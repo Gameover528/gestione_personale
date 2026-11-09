@@ -39,19 +39,29 @@ async function impronta(valore: string): Promise<string> {
     .join("");
 }
 
+/** Un segreto nuovo: per chi fa da client nel giro (la copia verso sviluppo). */
+export function nuovoSegreto(): string {
+  return segreto();
+}
+
+/** La sfida PKCE S256 di un verifier. */
+export async function sfidaS256(verifier: string): Promise<string> {
+  const buf = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(verifier)
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
 /** La verifica PKCE: S256, l'unico metodo che accettiamo. */
 export async function pkceCorrisponde(
   verifier: string,
   challenge: string
 ): Promise<boolean> {
-  const buf = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(verifier)
-  );
-  const calcolato = btoa(String.fromCharCode(...new Uint8Array(buf)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
+  const calcolato = await sfidaS256(verifier);
   // Confronto a tempo costante: la lunghezza è nota e uguale, quindi basta
   // scorrere tutto senza uscire al primo carattere diverso.
   if (calcolato.length !== challenge.length) return false;

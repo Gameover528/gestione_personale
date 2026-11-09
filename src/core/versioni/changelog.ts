@@ -107,6 +107,7 @@ export const NON_RILASCIATO: NonRilasciato | null = {
     { categoria: "corretto", testo: "Se riordinare la dashboard non riesce a salvare, i riquadri tornano come prima e l'app lo dice. Prima «Salvato» compariva anche quando il salvataggio falliva." },
     { categoria: "corretto", testo: "Nelle Preferenze un salvataggio fallito viene segnalato, e un campo lasciato vuoto non diventa più 0: le persone della divisione vanno da 1 a 20." },
     { categoria: "corretto", testo: "Aperti dal diario, gli obiettivi mostrano il calcolatore già compilato con i tuoi dati, invece che vuoto." },
+    { categoria: "sicurezza", testo: "L'ambiente di sviluppo non può più leggere né scrivere il database di produzione. Per portare i propri dati su sviluppo si conferma su produzione, e arrivano solo quelli di chi ha confermato." },
   ],
 };
 

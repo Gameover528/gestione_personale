@@ -13,13 +13,13 @@ export function getAllegatiKv(): KVNamespace {
 }
 
 /**
- * Binding D1 verso il database di PRODUZIONE, presente solo nell'ambiente di
- * sviluppo (vedi wrangler.jsonc, env.dev). Ritorna null in produzione (dove
- * il binding non esiste) o in qualsiasi ambiente diverso da dev: chi lo usa
- * deve sempre gestire il caso null, così la sincronizzazione non può mai
- * scattare per sbaglio fuori da dev.
+ * Il Worker di produzione visto da quello di sviluppo (service binding PROD,
+ * solo in env.dev di wrangler.jsonc). Non dà accesso al database: è solo il
+ * modo di chiamare /api/sync/esporta da Worker a Worker, che con un fetch
+ * pubblico fra due *.workers.dev dello stesso account non passerebbe.
+ * null in produzione e in locale.
  */
-export function getDbProd(): D1Database | null {
+export function getServizioProd(): Fetcher | null {
   const { env } = getCloudflareContext();
-  return env.DB_PROD ?? null;
+  return env.PROD ?? null;
 }

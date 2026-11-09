@@ -1,156 +1,60 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { getDb, getDbProd } from "@/lib/cf";
-import { requireAdminUser } from "@/lib/auth/session";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { requireSessionUser } from "@/lib/auth/session";
+import { getAmbiente } from "@/core/versioni/ambiente";
+import { nuovoSegreto, sfidaS256 } from "@/lib/oauth/token";
 import {
-  colonneDi,
-  dipendenzeDi,
-  etichetta,
-  ordinaPerDipendenze,
-  tabelleUtente,
-} from "@/lib/dati-utente";
-
-export interface SyncResult {
-  error?: string;
-  ok?: boolean;
-  riepilogo?: Record<string, number>;
-  /** Cose che non si sono potute copiare, con il motivo: di solito una migration mancante su dev. */
-  avvisi?: string[];
-}
-
-/*
-  QUALI TABELLE SI COPIANO: TUTTE QUELLE CON `user_id`, TROVATE DAL DATABASE
-  (vedi src/lib/dati-utente.ts, la stessa regola del backup).
-
-  Prima erano un elenco scritto a mano, fermo alle tabelle che esistevano
-  quando è stato scritto: allenamenti, serie, schede ed esercizi personali
-  (0008-0010) e il registro del peso (0011) non ci sono mai entrati. La
-  sincronizzazione finiva senza errori e diceva "Fatto", e su dev mancavano
-  undici allenamenti su tredici — con loro le calorie bruciate, che si
-  calcolano da allenamenti, serie e peso.
-*/
+  COOKIE_SYNC,
+  ORIGINE_PROD,
+  PERCORSO_CONSENSO,
+  PERCORSO_RITORNO,
+  RITORNO_DEV,
+  eLocale,
+} from "@/lib/sync/config";
 
 /**
- * Porta su dev i dati del PROPRIO account presi da produzione, senza toccare
- * nient'altro. Riservata al superadmin, funziona solo in ambiente dev (dove
- * esiste il binding DB_PROD).
+ * Sviluppo: comincia la copia dei propri dati da produzione.
  *
- * Cancella solo le righe di questo utente (individuato per email, l'id può
- * differire tra prod e dev) e le rimpiazza con quelle di produzione. Gli altri
- * profili di test su dev restano intatti, e non toccando la tabella account la
- * sessione resta valida.
+ * Non legge niente: prepara stato e verifier PKCE, li tiene in un cookie che
+ * vede solo il ritorno, e manda il browser alla pagina di consenso di
+ * produzione. Il resto lo fa api/sync/ritorno quando si torna (vedi
+ * src/lib/sync/config.ts per il giro intero).
  *
- * Si riscrive solo `user_id`. Gli altri id (chiavi primarie, piatto_id,
- * scheda_id, ...) restano identici: sono UUID, coerenti fra loro, e le righe
- * del richiedente su dev sono già state tolte, quindi non collidono.
- *
- * Non copia gli allegati PDF (restano su Workers KV di produzione): i "path"
- * delle bollette puntano a file che da dev non saranno apribili.
+ * Riservata al superadmin e all'ambiente di sviluppo; in locale una sola
+ * istanza fa da tutte e due le parti.
  */
-export async function sincronizzaProdSuDevAction(): Promise<SyncResult> {
-  const user = await requireAdminUser();
-  if (user.ruolo !== "superadmin") {
-    return { error: "Questa operazione è riservata al superadmin." };
-  }
+export async function avviaSincronizzazioneAction(): Promise<void> {
+  const user = await requireSessionUser();
+  if (user.ruolo !== "superadmin" || getAmbiente() !== "dev") redirect("/impostazioni/backup");
 
-  const dbProd = getDbProd();
-  if (!dbProd) {
-    return { error: "Disponibile solo nell'ambiente di sviluppo." };
-  }
-  const dbDev = getDb();
-
-  // Lo stesso account su prod e su dev si riconosce dall'email, non dall'id.
-  const prod = await dbProd
-    .prepare("select id, nome from users where email = ?")
-    .bind(user.email)
-    .first<{ id: string; nome: string | null }>();
-  if (!prod) {
-    return {
-      error: `Nessun account di produzione con l'email ${user.email}: non c'è niente da copiare.`,
-    };
-  }
-  const prodId = prod.id;
-  const devId = user.id;
-
-  const [schemaProd, schemaDev, dipProd, dipDev] = await Promise.all([
-    colonneDi(dbProd),
-    colonneDi(dbDev),
-    dipendenzeDi(dbProd),
-    dipendenzeDi(dbDev),
-  ]);
-
+  const host = (await headers()).get("host");
+  const locale = eLocale(host);
   /*
-    Si copiano solo le colonne che esistono da tutte e due le parti. Se dev è
-    indietro di una migration, la copia va avanti con quello che c'è — ma lo
-    dice, perché una colonna lasciata indietro è un dato che su dev manca.
+    In locale la "produzione" è sempre localhost, sulla stessa porta. Per
+    provare il giro come online si parte da 127.0.0.1: due origini diverse,
+    quindi il ritorno è una navigazione vera. Partendo da localhost tutto è
+    la stessa origine, Next segue il redirect dal server e il cookie dello
+    stato, che vale solo sul percorso di ritorno, non arriva.
   */
-  const avvisi: string[] = [];
-  const piano: { tabella: string; colonne: string[] }[] = [];
-  for (const [tabella, colProd] of tabelleUtente(schemaProd)) {
-    const colDev = schemaDev.get(tabella);
-    if (!colDev) {
-      avvisi.push(`${tabella}: la tabella non esiste su dev, non copiata. Manca una migration.`);
-      continue;
-    }
-    const colonne = colProd.filter((c) => colDev.includes(c));
-    const perse = colProd.filter((c) => !colDev.includes(c));
-    if (perse.length > 0) {
-      avvisi.push(`${tabella}: su dev mancano ${perse.join(", ")}, non copiate. Manca una migration.`);
-    }
-    piano.push({ tabella, colonne });
-  }
+  const origine = locale ? `http://localhost:${host?.split(":")[1] ?? "80"}` : ORIGINE_PROD;
+  const ritorno = locale ? `http://${host}${PERCORSO_RITORNO}` : RITORNO_DEV;
 
-  const ordine = ordinaPerDipendenze(
-    piano.map((p) => p.tabella),
-    [...dipProd, ...dipDev]
-  );
-  const colonnePer = new Map(piano.map((p) => [p.tabella, p.colonne]));
+  const state = nuovoSegreto();
+  const verifier = nuovoSegreto();
+  (await cookies()).set(COOKIE_SYNC, JSON.stringify({ state, verifier }), {
+    httpOnly: true,
+    secure: true,
+    // Lax basta: si torna da produzione con una navigazione normale (GET).
+    sameSite: "lax",
+    path: PERCORSO_RITORNO,
+    maxAge: 10 * 60,
+  });
 
-  // Via i miei dati attuali su dev (solo i miei), dalle figlie alle madri, in
-  // un colpo solo: o se ne vanno tutti o nessuno.
-  await dbDev.batch(
-    [...ordine]
-      .reverse()
-      .map((t) => dbDev.prepare(`delete from ${t} where user_id = ?`).bind(devId))
-  );
-
-  const riepilogo: Record<string, number> = {};
-  for (const tabella of ordine) {
-    const colonne = colonnePer.get(tabella)!;
-    const { results } = await dbProd
-      .prepare(`select ${colonne.join(", ")} from ${tabella} where user_id = ?`)
-      .bind(prodId)
-      .all<Record<string, unknown>>();
-    const righe = results ?? [];
-    riepilogo[etichetta(tabella)] = righe.length;
-    if (righe.length === 0) continue;
-
-    const stmt = dbDev.prepare(
-      `insert into ${tabella} (${colonne.join(", ")}) values (${colonne.map(() => "?").join(", ")})`
-    );
-    // Lotti da 100: ogni chiamata a D1 conta nel limite per richiesta, e con
-    // lotti piccoli un utente con un anno di diario lo sfiorerebbe.
-    const LOTTO = 100;
-    for (let i = 0; i < righe.length; i += LOTTO) {
-      await dbDev.batch(
-        righe
-          .slice(i, i + LOTTO)
-          .map((r) =>
-            stmt.bind(...colonne.map((c) => (c === "user_id" ? devId : r[c] ?? null)))
-          )
-      );
-    }
-  }
-
-  // Il nome del profilo fa parte "del mio profilo": lo allineo a produzione.
-  // Email, password, ruolo e stato dell'account su dev restano quelli di dev.
-  await dbDev
-    .prepare("update users set nome = ? where id = ?")
-    .bind(prod.nome, devId)
-    .run();
-
-  // Il nome è nella barra laterale e i dati sono in ogni pagina dell'app.
-  revalidatePath("/", "layout");
-  return { ok: true, riepilogo, avvisi };
+  const u = new URL(PERCORSO_CONSENSO, origine);
+  u.searchParams.set("ritorno", ritorno);
+  u.searchParams.set("state", state);
+  u.searchParams.set("code_challenge", await sfidaS256(verifier));
+  redirect(u.toString());
 }

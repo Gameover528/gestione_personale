@@ -1,10 +1,28 @@
+import { cookies } from "next/headers";
 import { Download } from "lucide-react";
 import { Card, CardTitle, PageHeader } from "@/core/components/ui";
 import { requireSessionUser } from "@/lib/auth/session";
 import { SincronizzaProdSuDev } from "@/modules/impostazioni/components/SincronizzaProdSuDev";
+import { getAmbiente } from "@/core/versioni/ambiente";
+import { COOKIE_ESITO, type EsitoSync } from "@/lib/sync/config";
+
+/** L'esito lasciato dal ritorno della copia, se c'è e se si legge. */
+async function esitoSync(): Promise<EsitoSync | null> {
+  const grezzo = (await cookies()).get(COOKIE_ESITO)?.value;
+  if (!grezzo) return null;
+  try {
+    const e = JSON.parse(grezzo) as EsitoSync;
+    return typeof e?.ok === "boolean" ? e : null;
+  } catch {
+    return null;
+  }
+}
 
 export default async function BackupPage() {
   const user = await requireSessionUser();
+  // La copia da produzione esiste solo su sviluppo (e in locale).
+  const sync = user.ruolo === "superadmin" && getAmbiente() === "dev";
+  const esito = sync ? await esitoSync() : null;
 
   return (
     <div>
@@ -30,7 +48,7 @@ export default async function BackupPage() {
           </a>
         </Card>
 
-        {user.ruolo === "superadmin" && <SincronizzaProdSuDev />}
+        {sync && <SincronizzaProdSuDev esito={esito} emailQui={user.email} />}
       </div>
     </div>
   );

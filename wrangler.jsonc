@@ -13,6 +13,15 @@
 	"observability": {
 		"enabled": true
 	},
+	/*
+	  Niente URL per singola versione (<id>-gestione-personale.….workers.dev).
+	  Cloudflare ne crea uno per ogni pubblicazione e lo tiene attivo, con il
+	  codice e i binding di quella versione: le versioni vecchie, compresi i
+	  difetti gia' corretti e (su sviluppo) il binding DB_PROD tolto per SIC-04,
+	  restavano raggiungibili da chiunque trovasse l'id nei log pubblici delle
+	  Actions. Non si eredita in modo sicuro fra ambienti: e' ripetuto in env.dev.
+	*/
+	"preview_urls": false,
 	// Ambiente mostrato dalla pagina Impostazioni > Versioni (registro per ambiente).
 	"vars": {
 		"AMBIENTE": "prod",
@@ -37,6 +46,7 @@
 	"env": {
 		"dev": {
 			"name": "gestione-personale-dev",
+			"preview_urls": false,
 			// Le `vars` NON si ereditano dall'ambiente di default: vanno
 			// ripetute qui. Senza TURNSTILE_SITEKEY il codice ripiega sulla
 			// chiave di prova, che produce un token finto — e il segreto vero
@@ -50,15 +60,18 @@
 					"binding": "DB",
 					"database_name": "gestione-personale-db-dev",
 					"database_id": "779221e5-1b67-46a7-8657-4c617303deb6"
-				},
-				{
-					// Accesso di sola lettura (per convenzione: nel codice non ci si scrive mai)
-					// al database di produzione, usato solo dalla sincronizzazione dati riservata
-					// al superadmin. Esiste solo qui: il Worker di produzione non ha questo binding.
-					"binding": "DB_PROD",
-					"database_name": "gestione-personale-db",
-					"database_id": "7399c2ba-7a4b-4c45-8c6e-b4c6122cc241"
 				}
+			],
+			/*
+			  Niente piu' DB_PROD: sviluppo non vede il database di produzione.
+			  La copia dei propri dati passa da un consenso dato in produzione e
+			  da /api/sync/esporta (vedi src/lib/sync/config.ts). Il service
+			  binding serve solo a chiamare quell'indirizzo da Worker a Worker:
+			  non da' accesso al database: arriva agli stessi indirizzi che
+			  produzione espone su internet, come una richiesta qualunque.
+			*/
+			"services": [
+				{ "binding": "PROD", "service": "gestione-personale" }
 			],
 			"kv_namespaces": [
 				{

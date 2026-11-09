@@ -3,12 +3,13 @@
 /**
  * Estende l'interfaccia CloudflareEnv generata da `wrangler types`
  * (cloudflare-env.d.ts, rigenerata automaticamente e non versionata) con il
- * binding presente solo nell'ambiente di sviluppo: un accesso al database D1
- * di produzione, di sola lettura per convenzione (nel codice non ci si scrive
- * mai), usato solo dalla sincronizzazione dati riservata al superadmin.
- * Non esiste in produzione: nel codice va sempre trattato come possibilmente
- * assente (env.DB_PROD può essere undefined).
+ * binding presente solo nell'ambiente di sviluppo: il Worker di produzione,
+ * raggiungibile da Worker a Worker per chiamare /api/sync/esporta (vedi
+ * src/lib/sync/config.ts). Non dà accesso al database di produzione: fino a
+ * novembre 2026 qui c'era DB_PROD, tolto per la voce SIC-04 dell'audit.
+ * Non esiste in produzione né in locale: va sempre trattato come
+ * possibilmente assente.
  */
 interface CloudflareEnv {
-  DB_PROD?: D1Database;
+  PROD?: Fetcher;
 }

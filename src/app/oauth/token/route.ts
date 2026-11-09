@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { CLIENT_ID } from "@/lib/oauth/config";
+import { AMBITI, CLIENT_ID } from "@/lib/oauth/config";
 import {
   consumaCodice,
   creaToken,
@@ -73,6 +73,11 @@ export async function POST(req: Request) {
   if (!risolto) return errore("invalid_grant");
 
   if (risolto.redirectUri !== redirectUri) return errore("invalid_grant");
+  // I codici della copia verso sviluppo stanno nella stessa tabella: qui si
+  // scambiano solo quelli nati da un consenso per le chat.
+  if (!risolto.ambito.split(" ").every((a) => AMBITI.includes(a))) {
+    return errore("invalid_grant");
+  }
   if (!(await pkceCorrisponde(verifier, risolto.codeChallenge))) {
     return errore("invalid_grant");
   }

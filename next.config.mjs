@@ -49,6 +49,13 @@ function idBuild() {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  /*
+    Solo per `next dev`: da 127.0.0.1 il server di sviluppo non manderebbe i
+    propri script, e la pagina resterebbe senza JavaScript. Serve a provare
+    in locale la copia da produzione con due origini diverse, come online
+    (vedi src/modules/impostazioni/sync.ts). Sulla build pubblicata non conta.
+  */
+  allowedDevOrigins: ["127.0.0.1"],
   /**
    * La data in cui questo codice è stato compilato.
    *
