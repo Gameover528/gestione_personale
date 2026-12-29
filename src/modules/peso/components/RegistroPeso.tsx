@@ -31,6 +31,7 @@ import {
   inputClass,
 } from "@/core/components/controls";
 import { formatDate, oggiIso, parseNumero } from "@/lib/utils";
+import { MessaggioErrore, useErroreModulo } from "@/core/components/MessaggioErrore";
 
 const PERIODI: { value: string; label: string }[] = [
   { value: "30", label: "30 giorni" },
@@ -52,7 +53,7 @@ export function RegistroPeso({ iniziali }: { iniziali: Pesata[] }) {
   const [peso, setPeso] = useState("");
   const [nota, setNota] = useState("");
   const [salvando, setSalvando] = useState(false);
-  const [errore, setErrore] = useState<string | null>(null);
+  const [errore, setErrore] = useErroreModulo();
   const [periodo, setPeriodo] = useState("90");
 
   /** Le pesate del periodo scelto, in ordine cronologico (0 = tutte). */
@@ -109,13 +110,13 @@ export function RegistroPeso({ iniziali }: { iniziali: Pesata[] }) {
   async function salva() {
     const kg = parseNumero(peso);
     if (!(kg > 0)) {
-      setErrore("Indica quanto pesi.");
+      setErrore("Indica quanto pesi.", "peso-kg");
       return;
     }
     // Un errore di battitura tipo "705" invece di "70.5" falserebbe il grafico
     // e la stima delle calorie bruciate, e non è evidente da correggere dopo.
     if (kg < 20 || kg > 400) {
-      setErrore("Il peso deve stare fra 20 e 400 kg.");
+      setErrore("Il peso deve stare fra 20 e 400 kg.", "peso-kg");
       return;
     }
     setSalvando(true);
@@ -170,9 +171,14 @@ export function RegistroPeso({ iniziali }: { iniziali: Pesata[] }) {
           <label className="flex flex-col gap-1">
             <span className="text-sm font-medium">Peso (kg)</span>
             <NumberInput
+              id="peso-kg"
               value={peso}
               onChange={setPeso}
               placeholder="70.5"
+              // Solo se è il peso a essere sbagliato: se cade la rete il
+              // valore va bene, e c'è solo da riprovare.
+              aria-invalid={errore?.campo ? true : undefined}
+              aria-describedby={errore?.campo ? "errore-peso" : undefined}
               aria-label="Peso in chilogrammi"
               className="w-28"
             />
@@ -206,7 +212,14 @@ export function RegistroPeso({ iniziali }: { iniziali: Pesata[] }) {
             salvando lo sostituisci.
           </p>
         )}
-        {errore && <p className="mt-2 text-sm text-destructive">{errore}</p>}
+        <MessaggioErrore
+          id="errore-peso"
+          campo={errore?.campo}
+          tentativo={errore ?? undefined}
+          className="mt-2"
+        >
+          {errore?.testo}
+        </MessaggioErrore>
       </div>
 
       {iniziali.length === 0 ? (

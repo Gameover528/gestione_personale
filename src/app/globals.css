@@ -136,3 +136,39 @@ body {
 .recharts-wrapper {
   touch-action: pan-y;
 }
+
+/*
+  I grafici seguono il tema.
+
+  Recharts disegna il fumetto con fondo bianco e bordo grigio scritti nello
+  stile dell'elemento, e le etichette degli assi in #666: nel tema scuro il
+  fumetto era un riquadro bianco con dentro testo chiaro, cioè vuoto, e le
+  etichette stavano a 3:1. Una regola sola qui invece di un componente da
+  ricordarsi in ogni grafico: vale per quelli che ci sono e per il prossimo.
+
+  !important sul fumetto perché i suoi colori sono stili in linea; per gli
+  assi basta la regola, che vince sull'attributo fill dell'SVG.
+*/
+.recharts-default-tooltip {
+  background-color: hsl(var(--card)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  border-radius: 0.75rem;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  color: hsl(var(--foreground));
+  font-size: 0.875rem;
+}
+.recharts-tooltip-label {
+  color: hsl(var(--foreground));
+  font-weight: 500;
+}
+.recharts-cartesian-axis-tick-value,
+.recharts-label {
+  fill: hsl(var(--muted-foreground));
+}
+/* La fascia sotto il dito: grigio chiaro fisso, nel tema scuro abbagliava. */
+.recharts-rectangle.recharts-tooltip-cursor {
+  fill: hsl(var(--muted-foreground) / 0.15);
+}
+.recharts-curve.recharts-tooltip-cursor {
+  stroke: hsl(var(--muted-foreground) / 0.5);
+}

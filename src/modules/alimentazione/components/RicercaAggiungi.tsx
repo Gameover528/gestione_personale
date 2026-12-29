@@ -36,6 +36,7 @@ import { PiattoEditor } from "./PiattoEditor";
 import { Modale } from "@/core/components/Modale";
 import { Search, Plus, Check, ArrowLeft, PencilLine } from "lucide-react";
 import { cn, formatDate, oggiIso, parseNumero } from "@/lib/utils";
+import { MessaggioErrore, useErroreModulo } from "@/core/components/MessaggioErrore";
 
 /**
  * Due schede, non quattro.
@@ -139,7 +140,7 @@ export function RicercaAggiungi({
   const [unita, setUnita] = useState<"g" | "porzioni">("g");
   const [quantita, setQuantita] = useState("100");
   const [salvando, setSalvando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErroreModulo();
   const [aggiunti, setAggiunti] = useState<string[]>([]);
   const [duplicato, setDuplicato] = useState<Duplicato | null>(null);
 
@@ -321,9 +322,25 @@ export function RicercaAggiungi({
   }
 
   // ---- Risoluzione del doppione ----
+  function chiudiDuplicato() {
+    setDuplicato(null);
+    setError(null);
+  }
+
+  /*
+    Un errore solo, disegnato dove si sta guardando: nella finestra del
+    doppione, nella scheda dell'alimento o, quando non c'è nessuna delle due
+    (il "+" dei recenti), in cima all'elenco. Prima stava solo nella scheda, e
+    un'aggiunta rapida andata male non diceva niente.
+  */
+  const messaggioErrore = (
+    <MessaggioErrore tentativo={error ?? undefined}>{error?.testo}</MessaggioErrore>
+  );
+
   async function sommaAlDuplicato() {
     if (!duplicato) return;
     setSalvando(true);
+    setError(null);
     try {
       await updatePasto(duplicato.riga.id, {
         quantita_g: Number(duplicato.riga.quantita_g) + duplicato.grammi,
@@ -342,6 +359,7 @@ export function RicercaAggiungi({
   async function aggiungiComunque() {
     if (!duplicato) return;
     setSalvando(true);
+    setError(null);
     try {
       await inserisci(
         duplicato.alimento,
@@ -426,7 +444,7 @@ export function RicercaAggiungi({
         <Modale
           titolo="Alimento già presente"
           larghezza="stretta"
-          onChiudi={() => setDuplicato(null)}
+          onChiudi={chiudiDuplicato}
         >
           <p className="text-sm">
             <strong>{duplicato.alimento.nome}</strong> è già in{" "}
@@ -451,14 +469,17 @@ export function RicercaAggiungi({
               Aggiungi una riga a parte
             </button>
             <button
-              onClick={() => setDuplicato(null)}
+              onClick={chiudiDuplicato}
               className="rounded-md px-4 py-2 text-sm font-medium text-muted-foreground transition hover:bg-accent"
             >
               Lascia stare
             </button>
           </div>
+          {messaggioErrore}
         </Modale>
       )}
+
+      {!sel && !duplicato && messaggioErrore}
 
       <TabBar
         items={TABS}
@@ -742,7 +763,7 @@ export function RicercaAggiungi({
             </label>
           )}
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {!duplicato && messaggioErrore}
 
           <div className="flex gap-3">
             <button
@@ -844,7 +865,7 @@ function FormManuale({
     zuccheri: "",
     sale: "",
   });
-  const [errore, setErrore] = useState<string | null>(null);
+  const [errore, setErrore] = useErroreModulo();
 
   function continua() {
     if (!nome.trim()) {
@@ -925,7 +946,7 @@ function FormManuale({
           onChange={setPorzioneG}
         />
       </div>
-      {errore && <p className="text-sm text-destructive">{errore}</p>}
+      <MessaggioErrore tentativo={errore ?? undefined}>{errore?.testo}</MessaggioErrore>
       <div className="flex gap-3">
         <button onClick={continua} className={bottonePrimarioClass}>
           Continua

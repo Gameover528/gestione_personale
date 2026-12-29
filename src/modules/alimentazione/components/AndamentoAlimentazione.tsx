@@ -21,7 +21,8 @@ import {
   type Nutriente,
   type Obiettivo,
 } from "../types";
-import { cn, oggiIso, spostaGiorno } from "@/lib/utils";
+import { oggiIso, spostaGiorno } from "@/lib/utils";
+import { EsitoObiettivo } from "./EsitoObiettivo";
 
 /** Elenco dei giorni del periodo, oggi compreso, in ordine cronologico. */
 function giorniDelPeriodo(giorni: number): string[] {
@@ -363,32 +364,22 @@ export function AndamentoAlimentazione({
               {NUTRIENTI.map((nu) => {
                 const media = medie[nu.value];
                 const ob = obiettivi.find((o) => o.nutriente === nu.value);
-                const rispettato =
-                  ob && ob.valore > 0
-                    ? ob.tipo === "max"
-                      ? media <= ob.valore
-                      : media >= ob.valore
-                    : null;
                 return (
                   <li
                     key={nu.value}
                     className="flex items-center justify-between gap-3 px-4 py-2 text-sm"
                   >
                     <span>{nu.label}</span>
-                    <span className="flex items-center gap-3">
-                      <span className="font-medium">
+                    <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-3">
+                      <span className="whitespace-nowrap font-medium">
                         {fmt(nu.value, media)} {nu.unita}
                       </span>
                       {ob && ob.valore > 0 ? (
-                        <span
-                          className={cn(
-                            "text-xs",
-                            rispettato ? "text-success-testo" : "text-destructive"
-                          )}
-                        >
-                          {ob.tipo === "max" ? "max" : "min"}{" "}
-                          {fmt(nu.value, ob.valore)}
-                        </span>
+                        <EsitoObiettivo
+                          valore={media}
+                          obiettivo={ob}
+                          formato={(v) => fmt(nu.value, v)}
+                        />
                       ) : (
                         <span className="text-xs text-muted-foreground">
                           nessun obiettivo

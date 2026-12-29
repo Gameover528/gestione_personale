@@ -33,6 +33,7 @@ import {
 } from "@/core/components/controls";
 import { Search, Trash2 } from "lucide-react";
 import { cn, parseNumero } from "@/lib/utils";
+import { MessaggioErrore, useErroreModulo } from "@/core/components/MessaggioErrore";
 
 type CampiValori = Record<Nutriente, string>;
 
@@ -164,7 +165,7 @@ export function PiattoEditor({
   const [mGras, setMGras] = useState("");
 
   const [salvando, setSalvando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErroreModulo();
 
   const totali = totaliPiatto(ingredienti);
   const peso = pesoPiatto(ingredienti);
@@ -555,7 +556,7 @@ export function PiattoEditor({
         </span>
       </div>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      <MessaggioErrore tentativo={error ?? undefined}>{error?.testo}</MessaggioErrore>
 
       <div className="flex gap-3">
         <button

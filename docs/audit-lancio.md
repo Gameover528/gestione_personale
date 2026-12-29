@@ -4,7 +4,7 @@
 
 Fatto il 22/10/2026 su `main` @ `63ca41e`.
 
-**Stato al 09/11/2026**, verificato sul codice a `develop` @ `2ab1c50` più il quarto giro e SIC-04: 26 voci fatte e spuntate, 12 fatte in parte (◐, con cosa manca), 151 aperte. Ogni voce toccata ha una riga con il commit che l'ha sistemata.
+**Stato al 29/12/2026**, verificato sul codice a `develop` @ `2ab1c50` più il quarto giro, SIC-04 e il quinto giro: 29 voci fatte e spuntate, 9 fatte in parte (◐, con cosa manca), 151 aperte. Ogni voce toccata ha una riga con il commit che l'ha sistemata.
 
 **Come è stato fatto.** Dodici revisori hanno letto il codice da prospettive diverse: accesso, bollette, alimentazione, esercizio, impostazioni, grafica, sicurezza e legale, affidabilità, accessibilità, concorrenti, flussi, commerciale. Hanno prodotto 317 osservazioni. Un verificatore scettico per revisore le ha ricontrollate sul codice: 314 confermate o ridimensionate, 3 smentite. Le voci doppie sono state unite in 177, e un critico ha cercato cosa mancava (11 voci in più). Infine un giro dal vivo da telefono con un utente appena creato, e un controllo a mano di 10 delle voci più pesanti, risultate vere tutte e 10.
 
@@ -414,7 +414,7 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 - [ ] **ALI-04 · La ricerca su Open Food Facts non ha timeout e rischia di superare il limite di richieste**  
   🟠 alta · sforzo M (1-2 giorni) · Aggiungi (ricerca)
 
-  > ◐ **In parte** · commit `46dbc6d`. Timeout di 4 s per tentativo; il motore nuovo, più veloce, va per primo e senza retry, e il ripiego search.pl scende a 2 tentativi. **Manca:** Il User-Agent non ha un contatto, fetchConRetry ritenta anche dopo un 4xx (429 compreso) e niente protegge dal limite di circa 10 ricerche al minuto dagli IP di Cloudflare.
+  > ◐ **In parte** · quinto giro, 29/12/2026. Timeout per tentativo, al massimo un nuovo tentativo e mai sui 4xx, User-Agent con l'indirizzo del progetto, pausa dopo un 429 (rispetta Retry-After) e niente cache quando Open Food Facts non ha risposto. **Manca:** la pausa vale per singola istanza del Worker e scatta dopo il 429, non lo previene; per molti utenti insieme serve un sottoinsieme dei prodotti italiani in D1.
 
   La ricerca usa search.pl, che è lento, con fetch senza timeout e 3 tentativi, anche dopo una risposta 429. Tutte le richieste partono dagli IP di Cloudflare con un User-Agent senza contatto, e OFF limita a circa 10 ricerche al minuto. Con qualche decina di utenti a pranzo, il flusso principale risponde 'archivi non raggiungibili' o resta in attesa a lungo.
 
@@ -568,10 +568,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
   <sub>Evidenza: lib/auth/session.ts:22, :36-50; middleware.ts:150-158; lib/oauth/token.ts:39-50</sub>
 
-- [ ] **SIC-08 · Upload degli allegati senza controlli lato server su tipo ed estensione**  
+- [x] **SIC-08 · Upload degli allegati senza controlli lato server su tipo ed estensione**  
   🟡 media · sforzo S (ore) · Bollette - allegati
 
-  > ◐ **In parte** · commit `46dbc6d`. L'upload ora passa da una route POST che controlla sessione, origine, dimensione massima (10 MB) e firma %PDF-. Il file viene salvato sempre come .pdf con content-type application/pdf. La server action che si fidava del client è stata eliminata. **Manca:** La route GET /api/allegati/[...path] restituisce ancora i file senza Content-Disposition e senza una CSP default-src 'none'. Il nosniff arriva solo dal middleware, che salta i percorsi .svg/.png/.jpg. I file caricati prima della correzione vengono serviti con l'estensione e il content-type dichiarati allora.
+  > ✅ **Fatta** · quinto giro, 29/12/2026. Il caricamento controlla sessione, origine, dimensione e firma %PDF; la lettura restituisce sempre application/pdf con Content-Disposition, nosniff e una CSP chiusa, anche per gli allegati vecchi col nome .svg o .png.
 
   Il PDF viene verificato solo nel browser. Il server prende estensione e Content-Type da quanto dichiara il client, e la route li restituisce senza Content-Disposition né nosniff. Un .svg sfugge anche al middleware, che lo esclude. Oggi è sfruttabile solo contro sé stessi, ma con qualsiasi condivisione futura diventerebbe un XSS.
 
@@ -722,10 +722,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
   <sub>Evidenza: BarraInferiore.tsx:62; Sidebar.tsx:247; find loading.tsx: nessun file; 'Caricamento…' in 15 componenti</sub>
 
-- [ ] **GRA-04 · Grafici poco leggibili in tema scuro: tooltip bianco, assi grigi, colori fissi**  
+- [x] **GRA-04 · Grafici poco leggibili in tema scuro: tooltip bianco, assi grigi, colori fissi**  
   🟡 media · sforzo S (ore) · Grafici Recharts
 
-  > ◐ **In parte** · commit `2ab1c50`. In MacroOggi i colori fissi #3b82f6 e #cbd5e1 sono stati sostituiti dai token --serie-1 e --serie-2. In tema chiaro l'obiettivo arriva a circa 3,2:1. **Manca:** Il tooltip di Recharts è ancora quello predefinito a sfondo bianco, illeggibile in tema scuro. Nessun asse ha un fill per i tick, quindi restano #666, e non c'è un TooltipGrafico condiviso.
+  > ✅ **Fatta** · quinto giro, 29/12/2026. Fumetto, etichette degli assi e fascia sotto il dito seguono il tema, con una regola in globals.css che vale per tutti i grafici.
 
   Il tooltip ha sfondo bianco fisso mentre l'etichetta eredita il testo chiaro, quindi è invisibile in tema scuro. I tick #666 hanno contrasto 3,03:1 in scuro. In MacroOggi #3b82f6 e #cbd5e1 sono fissi, e l'obiettivo ha contrasto 1,48:1 in chiaro.
 
@@ -818,10 +818,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
   <sub>Evidenza: bollette/widgets/AndamentoMensile.tsx:44-53; alimentazione/widgets/MacroOggi.tsx:73-109</sub>
 
-- [ ] **A11Y-07 · L'esito dell'obiettivo è indicato solo dal colore**  
+- [x] **A11Y-07 · L'esito dell'obiettivo è indicato solo dal colore**  
   🟡 media · sforzo S (ore) · Andamento / Medie macro
 
-  > ◐ **In parte** · commit `f961163`. Il verde dell'esito ora usa il token text-success-testo (circa 6:1) al posto di text-success (2,3:1). **Manca:** L'esito dell'obiettivo è ancora indicato solo dal colore, sia nel testo sia nella barra di MedieMacro. Mancano un'icona e una parola ('rispettato', 'superato', 'non raggiunto').
+  > ✅ **Fatta** · quinto giro, 29/12/2026. L'esito lo dicono una parola e un'icona in Andamento, nelle medie dei macro, nelle calorie del giorno e nelle caselle del diario; il confronto usa i valori arrotondati come si leggono.
 
   Il valore dell'obiettivo diventa verde o rosso senza icone né parole (WCAG 1.4.1), e il verde ha contrasto 2,3:1.
 
@@ -859,7 +859,7 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 - [ ] **A11Y-11 · Gli errori dei moduli non vengono annunciati né collegati al campo**  
   🟡 media · sforzo M (1-2 giorni) · Tutti i form
 
-  > ◐ **In parte** · commit `46dbc6d`, `f961163`, `e1b6339`. Alcuni errori ora hanno role=alert: BollettaForm, CalcolaObiettivi, SchedaDettaglio, AllenamentoDettaglio e cambia-password. Le serie di AllenamentoDettaglio hanno aria-invalid e aria-describedby, e i toast di errore stanno in una regione role=alert. **Manca:** Restano circa 17 paragrafi rossi senza regione live e senza aria-invalid o aria-describedby: login, registrazione, abbonamenti, PiattoEditor, RicercaAggiungi, FormEsercizio, Profilo, Utenti, Peso e altri. Dopo 'Accedi' il lettore di schermo non dice ancora nulla. Mancano anche il componente MessaggioErrore condiviso e il focus sul primo campo errato.
+  > ◐ **In parte** · quinto giro, 29/12/2026. Componente MessaggioErrore (role=alert) in tutti i moduli, riannunciato anche al secondo tentativo uguale; focus sul campo sbagliato in accesso, peso e preferenze, sul messaggio negli altri. **Manca:** aria-invalid e aria-describedby sul singolo campo in registrazione, abbonamenti, piatti, esercizi, profilo e utenti. In FormEsercizio e nelle azioni di Utenti un salvataggio fallito non mostra ancora nessun messaggio.
 
   22 paragrafi rossi senza regione live e nessun aria-invalid o aria-describedby. Dopo 'Accedi' il lettore di schermo non dice nulla.
 

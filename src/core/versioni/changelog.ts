@@ -108,6 +108,12 @@ export const NON_RILASCIATO: NonRilasciato | null = {
     { categoria: "corretto", testo: "Nelle Preferenze un salvataggio fallito viene segnalato, e un campo lasciato vuoto non diventa più 0: le persone della divisione vanno da 1 a 20." },
     { categoria: "corretto", testo: "Aperti dal diario, gli obiettivi mostrano il calcolatore già compilato con i tuoi dati, invece che vuoto." },
     { categoria: "sicurezza", testo: "L'ambiente di sviluppo non può più leggere né scrivere il database di produzione. Per portare i propri dati su sviluppo si conferma su produzione, e arrivano solo quelli di chi ha confermato." },
+    { categoria: "corretto", testo: "Se un obiettivo è rispettato, superato o non raggiunto ora lo dicono una parola e un'icona, non solo il verde o il rosso." },
+    { categoria: "corretto", testo: "Gli errori dei moduli (accesso, registrazione, abbonamenti, piatti, peso e gli altri) vengono letti dai lettori di schermo, e dopo un accesso sbagliato si torna sul campo da correggere." },
+    { categoria: "corretto", testo: "Nel tema scuro i grafici si leggono: il riquadro con i valori sotto il dito non è più bianco e le scritte degli assi sono più chiare." },
+    { categoria: "corretto", testo: "La ricerca degli alimenti non insiste più quando Open Food Facts chiede di rallentare: aspetta un minuto e intanto lo dice subito, invece di far attendere a ogni lettera." },
+    { categoria: "corretto", testo: "Se aggiungere un alimento col «+» dei recenti non riesce, per esempio senza rete, l'app lo dice: prima non compariva niente e il pasto sembrava registrato." },
+    { categoria: "sicurezza", testo: "Gli allegati delle bollette si aprono sempre e solo come PDF, anche quelli caricati prima che l'app controllasse il tipo di file." },
   ],
 };
 

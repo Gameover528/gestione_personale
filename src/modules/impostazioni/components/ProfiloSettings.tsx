@@ -21,6 +21,7 @@ import { ChatCollegate } from "./ChatCollegate";
 import { TabBar, inputClass } from "@/core/components/controls";
 import { useToast } from "@/core/components/Toast";
 import { cn } from "@/lib/utils";
+import { MessaggioErrore } from "@/core/components/MessaggioErrore";
 
 const initialState: ImpostazioneResult = {};
 
@@ -328,7 +329,7 @@ export function ProfiloSettings({
               className={inputClass}
             />
           </div>
-          {state.error && <p className="text-sm text-destructive">{state.error}</p>}
+          <MessaggioErrore tentativo={state}>{state.error}</MessaggioErrore>
           {state.ok && <p className="text-sm text-success-testo">Password aggiornata.</p>}
           <button
             type="submit"

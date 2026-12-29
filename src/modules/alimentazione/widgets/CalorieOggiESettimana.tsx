@@ -78,6 +78,15 @@ export default function CalorieOggiESettimana() {
               <p className="mt-1 text-sm text-muted-foreground">
                 Obiettivo {target.tipo === "max" ? "max" : "min"}{" "}
                 {Math.round(target.valore)} kcal
+                {/* La barra qui sotto lo dice col colore: questo lo dice a
+                    parole. Solo quando c'è già un verdetto: a metà giornata
+                    un massimo non ancora superato non è "rispettato". */}
+                {esito === "oltre" && (
+                  <span className="font-medium text-destructive"> · superato</span>
+                )}
+                {esito === "ok" && target.tipo === "min" && (
+                  <span className="font-medium text-success-testo"> · raggiunto</span>
+                )}
               </p>
             ) : (
               <p className="mt-1 text-sm text-muted-foreground">

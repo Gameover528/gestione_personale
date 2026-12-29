@@ -8,6 +8,7 @@ import {
   bottonePrimarioClass,
   inputClass,
 } from "@/core/components/controls";
+import { MessaggioErrore } from "@/core/components/MessaggioErrore";
 
 const initialState: AbbonamentoResult = {};
 
@@ -104,7 +105,7 @@ export function AbbonamentoForm() {
         <textarea id="note" name="note" rows={2} className={inputClass} />
       </div>
 
-      {state.error && <p className="text-sm text-destructive">{state.error}</p>}
+      <MessaggioErrore tentativo={state}>{state.error}</MessaggioErrore>
 
       <button
         type="submit"

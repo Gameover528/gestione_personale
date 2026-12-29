@@ -12,6 +12,7 @@ import {
 } from "../queries";
 import type { Ruolo, StatoAccount } from "@/lib/auth/roles";
 import { Card, CardTitle, Badge } from "@/core/components/ui";
+import { MessaggioErrore } from "@/core/components/MessaggioErrore";
 
 const initialState: CreaUtenteResult = {};
 
@@ -96,9 +97,7 @@ export function UtentiSettings({
     <div className="space-y-6">
       <Card>
         <CardTitle>Account esistenti</CardTitle>
-        {erroreAzione && (
-          <p className="mt-2 text-sm text-destructive">{erroreAzione}</p>
-        )}
+        <MessaggioErrore className="mt-2">{erroreAzione}</MessaggioErrore>
         {temporanea && (
           <div className="mt-3 space-y-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-sm">
             <p>
@@ -274,9 +273,7 @@ export function UtentiSettings({
             {isPending ? "Creazione…" : "Crea account"}
           </button>
         </form>
-        {state.error && (
-          <p className="mt-2 text-sm text-destructive">{state.error}</p>
-        )}
+        <MessaggioErrore className="mt-2" tentativo={state}>{state.error}</MessaggioErrore>
         {state.ok && (
           <p className="mt-2 text-sm text-success-testo">
             Account creato. La password che hai scelto vale 7 giorni: al primo

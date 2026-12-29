@@ -24,6 +24,7 @@ import {
   valoriPorzione,
   sommaValori,
   carboidratiConFibre,
+  esitoObiettivo,
 } from "../types";
 import { AvvisoDati } from "./AvvisoDati";
 import { ObiettiviForm } from "./ObiettiviForm";
@@ -43,6 +44,7 @@ import {
   ChefHat,
   PencilLine,
   Target,
+  ArrowUp,
 } from "lucide-react";
 import { cn, formatDate, parseNumero, spostaGiorno } from "@/lib/utils";
 
@@ -416,17 +418,13 @@ export function DiarioGiorno({
               ? totali.carboidrati + totali.fibre
               : totali[nu.value];
           const ob = obiettivo(nu.value);
-          let stato: "ok" | "over" | "under" | "none" = "none";
-          if (ob && ob.valore > 0) {
-            if (ob.tipo === "max") stato = tot <= ob.valore ? "ok" : "over";
-            else stato = tot >= ob.valore ? "ok" : "under";
-          }
+          const stato = ob && ob.valore > 0 ? esitoObiettivo(tot, ob) : null;
           return (
             <div
               key={nu.value}
               className={cn(
                 "rounded-lg border p-3",
-                stato === "over" && "border-destructive/40 bg-destructive/5",
+                stato === "oltre" && "border-destructive/40 bg-destructive/5",
                 stato === "ok" && "border-success/40 bg-success/5"
               )}
             >
@@ -441,6 +439,21 @@ export function DiarioGiorno({
               {ob && ob.valore > 0 && (
                 <p className="text-xs text-muted-foreground">
                   {ob.tipo === "max" ? "max" : "min"} {fmt(nu.value, ob.valore)}
+                </p>
+              )}
+              {/* A parole, non solo col colore della casella, e solo quando un
+                  verdetto c'è: a metà giornata un massimo non superato non è
+                  ancora "rispettato". */}
+              {stato === "oltre" && (
+                <p className="flex items-center gap-1 text-xs font-medium text-destructive">
+                  <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  superato
+                </p>
+              )}
+              {stato === "ok" && ob?.tipo === "min" && (
+                <p className="flex items-center gap-1 text-xs font-medium text-success-testo">
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  raggiunto
                 </p>
               )}
             </div>

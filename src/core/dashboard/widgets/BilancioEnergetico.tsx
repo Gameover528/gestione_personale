@@ -32,7 +32,7 @@ export default function BilancioEnergeticoWidget() {
     e la dashboard davano esiti opposti. Il netto resta, come informazione.
   */
   const ob = dati.obiettivo;
-  const esito = ob ? esitoObiettivo(dati.mangiate, ob) : null;
+  const esito = ob ? esitoObiettivo(dati.mangiate, { ...ob, nutriente: "kcal" }) : null;
 
   return (
     <div className="flex flex-col gap-3">

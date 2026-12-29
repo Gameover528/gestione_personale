@@ -3,12 +3,14 @@
 import {
   NUTRIENTI,
   VALORI_ZERO,
+  esitoObiettivo,
   type GiornoValori,
   type Nutriente,
   type Obiettivo,
 } from "../types";
 import { cn } from "@/lib/utils";
 import { barraValoreClass } from "@/core/components/controls";
+import { EsitoObiettivo } from "../components/EsitoObiettivo";
 
 /** Nutrienti in grammi: le calorie stanno nella parte sinistra del riquadro. */
 const MOSTRATI: Nutriente[] = ["proteine", "carboidrati", "grassi", "fibre"];
@@ -54,19 +56,17 @@ export function MedieMacro({
           const media = medie[n];
           const ob = obiettivi.find((o) => o.nutriente === n);
           const target = ob && ob.valore > 0 ? ob : null;
-          const rispettato = target
-            ? target.tipo === "max"
-              ? media <= target.valore
-              : media >= target.valore
-            : null;
+          const rispettato = target ? esitoObiettivo(media, target) === "ok" : null;
           const perc = target ? Math.min(100, (media / target.valore) * 100) : 0;
 
           return (
             <li key={n}>
               <div className="flex items-baseline justify-between gap-2 text-sm">
-                <span>{meta.label}</span>
-                <span className="flex items-baseline gap-2">
-                  <span className="font-semibold">
+                <span className="shrink-0">{meta.label}</span>
+                {/* Nella colonna stretta l'esito scende intero sotto il
+                    valore, invece di uscire dal riquadro. */}
+                <span className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2">
+                  <span className="whitespace-nowrap font-semibold">
                     {media.toFixed(1)}
                     <span className="text-xs font-normal text-muted-foreground">
                       {" "}
@@ -74,15 +74,7 @@ export function MedieMacro({
                     </span>
                   </span>
                   {target ? (
-                    <span
-                      className={cn(
-                        "text-xs",
-                        rispettato ? "text-success-testo" : "text-destructive"
-                      )}
-                    >
-                      {target.tipo === "max" ? "max" : "min"}{" "}
-                      {target.valore.toFixed(0)}
-                    </span>
+                    <EsitoObiettivo valore={media} obiettivo={target} />
                   ) : (
                     <span className="text-xs text-muted-foreground">
                       nessun obiettivo

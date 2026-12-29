@@ -8,6 +8,7 @@ import {
   type RegistrazioneResult,
 } from "@/lib/auth/actions";
 import { Turnstile } from "./Turnstile";
+import { MessaggioErrore } from "@/core/components/MessaggioErrore";
 
 const initialState: RegistrazioneResult = {};
 
@@ -101,9 +102,7 @@ export function ModuloRegistrazione({
 
           <Turnstile sitekey={sitekey} nonce={nonce} />
 
-          {state.error && (
-            <p className="text-sm text-destructive">{state.error}</p>
-          )}
+          <MessaggioErrore tentativo={state}>{state.error}</MessaggioErrore>
 
           <button
             type="submit"

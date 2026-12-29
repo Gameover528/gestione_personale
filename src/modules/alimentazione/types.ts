@@ -171,13 +171,19 @@ export function carboidratiConFibre(v: { carboidrati: number; fibre: number }): 
  * problema; per un minimo è il traguardo. Il diario lo faceva già, ma i
  * riquadri della dashboard coloravano di rosso qualunque superamento, anche
  * quello di chi deve mangiare almeno tot per aumentare la massa.
+ *
+ * Si confrontano i valori come si leggono a schermo: calorie intere, grammi a
+ * un decimale. Coi valori grezzi 2000,3 kcal su un massimo di 2000 dava
+ * "2000 kcal, max 2000 · superato", una frase che si smentisce da sola.
  */
 export function esitoObiettivo(
   valore: number,
-  ob: Pick<Obiettivo, "valore" | "tipo">
+  ob: Pick<Obiettivo, "nutriente" | "valore" | "tipo">
 ): "ok" | "oltre" | "mancante" {
-  if (ob.tipo === "max") return valore <= ob.valore ? "ok" : "oltre";
-  return valore >= ob.valore ? "ok" : "mancante";
+  const visto = (v: number) =>
+    ob.nutriente === "kcal" ? Math.round(v) : Number(v.toFixed(1));
+  if (ob.tipo === "max") return visto(valore) <= visto(ob.valore) ? "ok" : "oltre";
+  return visto(valore) >= visto(ob.valore) ? "ok" : "mancante";
 }
 
 export interface ConValori100 extends Valori100 {

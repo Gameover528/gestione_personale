@@ -28,6 +28,7 @@ import {
 } from "@/core/components/controls";
 import { useToast } from "@/core/components/Toast";
 import { Pause, Play, XCircle, Trash2, Check, CheckCheck, Undo2 } from "lucide-react";
+import { MessaggioErrore } from "@/core/components/MessaggioErrore";
 
 const initialState: AbbonamentoResult = {};
 
@@ -211,7 +212,7 @@ export function AbbonamentoDettaglio({ abbonamento }: { abbonamento: Abbonamento
               </span>
             </span>
           </label>
-          {state.error && <p className="text-sm text-destructive">{state.error}</p>}
+          <MessaggioErrore tentativo={state}>{state.error}</MessaggioErrore>
           <button
             type="submit"
             disabled={isPending}

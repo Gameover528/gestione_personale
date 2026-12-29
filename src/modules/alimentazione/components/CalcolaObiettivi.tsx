@@ -13,6 +13,7 @@ import {
 import { NumberField, inputClass } from "@/core/components/controls";
 import { Calculator } from "lucide-react";
 import { parseNumero } from "@/lib/utils";
+import { MessaggioErrore } from "@/core/components/MessaggioErrore";
 
 const VUOTI = { eta: "", peso: "", altezza: "" };
 
@@ -200,7 +201,7 @@ export function CalcolaObiettivi({
           {fuoriScala}
         </p>
       )}
-      {errore && !fuoriScala && <p className="text-sm text-destructive">{errore}</p>}
+      <MessaggioErrore>{errore && !fuoriScala ? errore : null}</MessaggioErrore>
 
       <button
         onClick={applica}

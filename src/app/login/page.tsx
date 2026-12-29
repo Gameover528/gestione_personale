@@ -5,6 +5,7 @@ import Link from "next/link";
 import { LayoutGrid } from "lucide-react";
 import { loginAction, type LoginResult } from "@/lib/auth/actions";
 import { destinazioneSicura } from "@/lib/auth/destinazione";
+import { MessaggioErrore } from "@/core/components/MessaggioErrore";
 
 const initialState: LoginResult = {};
 
@@ -43,6 +44,8 @@ export default function LoginPage({
               name="email"
               type="email"
               required
+              aria-invalid={state.datiErrati || undefined}
+              aria-describedby={state.datiErrati ? "errore-login" : undefined}
               className="rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-anello"
             />
           </div>
@@ -55,14 +58,20 @@ export default function LoginPage({
               name="password"
               type="password"
               required
+              aria-invalid={state.datiErrati || undefined}
+              aria-describedby={state.datiErrati ? "errore-login" : undefined}
               minLength={6}
               className="rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-anello"
             />
           </div>
 
-          {state.error && (
-            <p className="text-sm text-destructive">{state.error}</p>
-          )}
+          <MessaggioErrore
+            id="errore-login"
+            campo={state.datiErrati ? "email" : undefined}
+            tentativo={state}
+          >
+            {state.error}
+          </MessaggioErrore>
 
           <button
             type="submit"

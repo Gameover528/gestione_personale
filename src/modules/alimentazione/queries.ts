@@ -399,16 +399,31 @@ export async function saveObiettivi(list: Obiettivo[]): Promise<void> {
 const NON_LATINO =
   /[֐-׿؀-ۿЀ-ӿ一-鿿぀-ヿ가-힯]/;
 
+/** La fonte ha risposto con un errore: `status` dice quale. */
+class ErroreFonte extends Error {
+  constructor(
+    readonly status: number,
+    /** Secondi indicati da Retry-After, se c'erano. */
+    readonly riprovaTra: number | null
+  ) {
+    super(`HTTP ${status}`);
+  }
+}
+
 /**
- * Fetch con retry: Open Food Facts in particolare risponde in modo
- * incostante, quindi ritentiamo un paio di volte con una breve attesa
- * prima di arrendersi (il risultato, una volta ottenuto, finisce in
- * cache e non richiede più questa chiamata per lo stesso termine).
+ * Fetch con un solo nuovo tentativo: Open Food Facts in particolare risponde
+ * in modo incostante (503 a raffica), quindi si riprova una volta dopo una
+ * breve attesa (il risultato, una volta ottenuto, finisce in cache e non
+ * richiede più questa chiamata per lo stesso termine).
+ *
+ * Un 4xx non si ritenta mai: o la richiesta è sbagliata, e resta sbagliata,
+ * o è un 429 e la fonte sta chiedendo di rallentare. Prima si ritentava
+ * comunque, cioè si rispondeva "rallenta" con altre due richieste.
  */
 async function fetchConRetry(
   url: string,
   options?: RequestInit,
-  tentativi = 3,
+  tentativi = 2,
   attesaMs = 400
 ): Promise<Response> {
   let ultimoErrore: unknown;
@@ -418,8 +433,11 @@ async function fetchConRetry(
       // ferma la ricerca finché non scadeva la richiesta intera.
       const res = await fetch(url, { ...options, signal: AbortSignal.timeout(TIMEOUT_FONTE_MS) });
       if (res.ok) return res;
-      ultimoErrore = new Error(`HTTP ${res.status}`);
+      const errore = new ErroreFonte(res.status, secondiRetryAfter(res));
+      if (res.status >= 400 && res.status < 500) throw errore;
+      ultimoErrore = errore;
     } catch (err) {
+      if (err instanceof ErroreFonte && err.status < 500) throw err;
       ultimoErrore = err;
     }
     if (i < tentativi - 1) {
@@ -431,6 +449,33 @@ async function fetchConRetry(
 
 /** Quanto aspettare una fonte esterna prima di considerarla muta. */
 const TIMEOUT_FONTE_MS = 4000;
+
+/** I secondi di Retry-After, se la risposta li dà come numero. */
+function secondiRetryAfter(res: Response): number | null {
+  const s = Number(res.headers.get("Retry-After"));
+  return Number.isFinite(s) && s > 0 ? s : null;
+}
+
+/*
+  PAUSA DOPO UN "RALLENTA" DI OPEN FOOD FACTS.
+
+  OFF limita le ricerche a una decina al minuto per indirizzo, e le nostre
+  partono tutte dagli indirizzi di Cloudflare: a un 429 non si risponde con
+  altre richieste, ci si ferma. Per quel tempo la ricerca esterna dice subito
+  "archivi non raggiungibili" (piatti, recenti e cache restano) invece di far
+  aspettare 4 secondi a ogni lettera per sentirselo ridire.
+
+  Sta in memoria, quindi vale per questa istanza del Worker e non per tutte:
+  è un freno, non un contatore esatto. Per un contatore condiviso servirebbe
+  una scrittura su KV o D1 a ogni ricerca, che costa più del problema.
+*/
+let offInPausaFino = 0;
+const PAUSA_OFF_PREDEFINITA_S = 60;
+
+function mettiInPausaOFF(riprovaTra: number | null): void {
+  const secondi = Math.min(300, Math.max(10, riprovaTra ?? PAUSA_OFF_PREDEFINITA_S));
+  offInPausaFino = Date.now() + secondi * 1000;
+}
 
 function n(v: unknown): number {
   const x = typeof v === "string" ? parseFloat(v) : (v as number);
@@ -453,7 +498,15 @@ interface EsitoFonte {
 }
 
 const CAMPI_OFF = "product_name_it,product_name,brands,serving_quantity,nutriments";
-const INTESTAZIONI_OFF = { "User-Agent": "GestionePersonale/1.0", "Accept-Language": "it" };
+/*
+  OFF chiede a chi usa le API di farsi riconoscere: nome, versione e un modo
+  per essere contattati, così un'app che esagera viene avvisata invece che
+  bloccata. Il contatto è l'indirizzo pubblico del progetto, non una persona.
+*/
+const INTESTAZIONI_OFF = {
+  "User-Agent": "GestionePersonale/1.0 (https://github.com/Gameover528/gestione_personale)",
+  "Accept-Language": "it",
+};
 
 /*
   DUE MOTORI, IL NUOVO PER PRIMO.
@@ -468,6 +521,8 @@ const INTESTAZIONI_OFF = { "User-Agent": "GestionePersonale/1.0", "Accept-Langua
   in circa 200 ms. Il vecchio resta come ripiego.
 */
 async function cercaOFF(q: string): Promise<EsitoFonte> {
+  if (Date.now() < offInPausaFino) return { risultati: [], errore: true };
+
   try {
     const res = await fetch(
       "https://search.openfoodfacts.org/search?page_size=20&langs=it" +
@@ -479,6 +534,10 @@ async function cercaOFF(q: string): Promise<EsitoFonte> {
       if (Array.isArray(data.hits)) {
         return { risultati: daProdottiOFF(data.hits), errore: false };
       }
+    } else if (res.status === 429) {
+      // Niente ripiego: l'altro motore è dello stesso servizio.
+      mettiInPausaOFF(secondiRetryAfter(res));
+      return { risultati: [], errore: true };
     }
   } catch {
     // Si prova col motore vecchio, qui sotto.
@@ -489,11 +548,11 @@ async function cercaOFF(q: string): Promise<EsitoFonte> {
     `&page_size=20&sort_by=unique_scans_n&lc=it&fields=${CAMPI_OFF}&search_terms=` +
     encodeURIComponent(q);
   try {
-    // Due tentativi e non tre: è già il ripiego, e ogni tentativo ha il suo tetto.
-    const res = await fetchConRetry(url, { headers: INTESTAZIONI_OFF }, 2);
+    const res = await fetchConRetry(url, { headers: INTESTAZIONI_OFF });
     const data = (await res.json()) as any;
     return { risultati: daProdottiOFF(data.products ?? []), errore: false };
-  } catch {
+  } catch (err) {
+    if (err instanceof ErroreFonte && err.status === 429) mettiInPausaOFF(err.riprovaTra);
     return { risultati: [], errore: true };
   }
 }
@@ -664,9 +723,11 @@ export async function cercaAlimentiEsterni(q: string): Promise<RisultatiEsterni>
   const [off, usda] = await Promise.all([cercaOFF(query), cercaUSDA(query)]);
   const risultati = senzaDoppioni([...off.risultati, ...usda.risultati]).slice(0, 30);
 
-  // Salva in cache solo risultati non vuoti: se le API sono state
-  // irraggiungibili non vogliamo bloccare per sempre un termine valido.
-  if (risultati.length > 0) {
+  // Salva in cache solo risultati non vuoti, e solo se Open Food Facts ha
+  // risposto: la cache è di tutti e non scade, e un elenco fatto della sola
+  // USDA (OFF muto o in pausa) toglierebbe per sempre a quel termine i
+  // prodotti italiani. Quello che c'è si mostra comunque.
+  if (risultati.length > 0 && !off.errore) {
     await db
       .prepare(
         `insert into alimenti_cache (query, risultati, updated_at)

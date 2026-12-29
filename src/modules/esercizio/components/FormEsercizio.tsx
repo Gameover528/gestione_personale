@@ -13,6 +13,7 @@ import {
   bottonePrimarioClass,
 } from "@/core/components/controls";
 import { Card, CardTitle } from "@/core/components/ui";
+import { MessaggioErrore, useErroreModulo } from "@/core/components/MessaggioErrore";
 
 /** Attrezzi proposti: gli stessi nomi usati dal catalogo, così i MET combaciano. */
 const ATTREZZI = [
@@ -46,7 +47,7 @@ export function FormEsercizio() {
   const [attrezzo, setAttrezzo] = useState("");
   const [note, setNote] = useState("");
   const [inCorso, setInCorso] = useState(false);
-  const [errore, setErrore] = useState<string | null>(null);
+  const [errore, setErrore] = useErroreModulo();
 
   /**
    * Un muscolo sta in un elenco solo: sceglierlo come principale lo toglie dai
@@ -160,7 +161,7 @@ export function FormEsercizio() {
           </div>
         </Card>
 
-        {errore && <p className="text-sm text-destructive">{errore}</p>}
+        <MessaggioErrore tentativo={errore ?? undefined}>{errore?.testo}</MessaggioErrore>
 
         <div className="flex gap-2">
           <button

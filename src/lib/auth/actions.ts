@@ -21,6 +21,8 @@ import { DEFAULT_AREA_HREF } from "@/core/modules/registry";
 
 export interface LoginResult {
   error?: string;
+  /** L'errore è in quello che si è scritto, non nell'account o nel limite. */
+  datiErrati?: boolean;
 }
 
 /**
@@ -46,7 +48,7 @@ export async function loginAction(
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
   if (!email || !password) {
-    return { error: "Email e password sono obbligatorie" };
+    return { error: "Email e password sono obbligatorie", datiErrati: true };
   }
 
   // Chiave del freno anti-forza-bruta: l'IP di chi tenta (così non si può
@@ -90,7 +92,7 @@ export async function loginAction(
 
   if (!user || !passwordOk) {
     await registraFallimentoLogin(chiave);
-    return { error: ERRORE_CREDENZIALI };
+    return { error: ERRORE_CREDENZIALI, datiErrati: true };
   }
 
   // Solo ORA, a password corretta, si può dire perché l'accesso è negato:
