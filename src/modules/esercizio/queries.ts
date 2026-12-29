@@ -223,7 +223,7 @@ export async function ripristinaEsercizio(e: Esercizio): Promise<void> {
   const user = await requireSessionUser();
   await getDb()
     .prepare(
-      `insert into esercizi (id, user_id, nome, muscoli, muscoli_secondari, attrezzo, note)
+      `insert or ignore into esercizi (id, user_id, nome, muscoli, muscoli_secondari, attrezzo, note)
        values (?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(

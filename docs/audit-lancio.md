@@ -4,7 +4,7 @@
 
 Fatto il 22/10/2026 su `main` @ `63ca41e`.
 
-**Stato al 29/12/2026**, verificato sul codice a `develop` @ `2ab1c50` più il quarto giro, SIC-04 e il quinto giro: 29 voci fatte e spuntate, 9 fatte in parte (◐, con cosa manca), 151 aperte. Ogni voce toccata ha una riga con il commit che l'ha sistemata.
+**Stato al 29/12/2026**, verificato sul codice a `develop` @ `2ab1c50` più il quarto giro, SIC-04, il quinto e il sesto giro: 36 voci fatte e spuntate, 9 fatte in parte (◐, con cosa manca), 144 aperte. Ogni voce toccata ha una riga con il commit che l'ha sistemata.
 
 **Come è stato fatto.** Dodici revisori hanno letto il codice da prospettive diverse: accesso, bollette, alimentazione, esercizio, impostazioni, grafica, sicurezza e legale, affidabilità, accessibilità, concorrenti, flussi, commerciale. Hanno prodotto 317 osservazioni. Un verificatore scettico per revisore le ha ricontrollate sul codice: 314 confermate o ridimensionate, 3 smentite. Le voci doppie sono state unite in 177, e un critico ha cercato cosa mancava (11 voci in più). Infine un giro dal vivo da telefono con un utente appena creato, e un controllo a mano di 10 delle voci più pesanti, risultate vere tutte e 10.
 
@@ -495,8 +495,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
   <sub>Evidenza: catalogo/[id]/page.tsx:10-121; AndamentoAllenamenti.tsx:35-60; d1/migrations/0008_esercizio.sql (indice solo su allenamento_id, ordine)</sub>
 
-- [ ] **ESE-05 · Le serie e gli allenamenti si perdono senza avviso se la rete cade**  
+- [x] **ESE-05 · Le serie e gli allenamenti si perdono senza avviso se la rete cade**  
   🟠 alta · sforzo M (1-2 giorni) · Allenamento / Schede
+
+  > ✅ **Fatta** · sesto giro, 29/12/2026. Ogni serie dice se sta salvando o se non ci è riuscita, con «Riprova». Il numero si scrive prima sul telefono e riparte da solo quando torna la rete o si riapre l'app, da qualunque pagina. Creare, avviare, aggiungere e togliere segnalano gli errori. Per il cardio il numero giusto torna nel campo giusto anche prima che arrivi il catalogo.
 
   Le serie si salvano all'uscita dal campo senza catch, e anche creare un allenamento, avviare una scheda, aggiungere serie o togliere una voce usano try/finally senza catch. In palestra, con poca rete, il numero resta a schermo ma non è salvato, e nessun messaggio lo segnala.
 
@@ -684,8 +686,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
 ### Flussi e usabilità
 
-- [ ] **FLU-01 · Ricette e moduli si perdono con un tocco fuori dalla finestra o con Indietro**  
+- [x] **FLU-01 · Ricette e moduli si perdono con un tocco fuori dalla finestra o con Indietro**  
   🟡 media · sforzo S (ore) · Crea un piatto / Piatti / Bollette
+
+  > ✅ **Fatta** · sesto giro, 29/12/2026. Ricetta, alimento a mano e bolletta tengono una bozza in sessionStorage: torna dopo un tocco sul velo, Indietro o un ricaricamento, riprende solo i campi toccati e non è visibile a un altro account. I PDF vanno riscelti.
 
   La finestra 'Crea un piatto' si chiude con un tocco sullo sfondo o con Esc e perde quanto inserito. In tutta l'app non c'è protezione per le modifiche non salvate.
 
@@ -859,7 +863,7 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 - [ ] **A11Y-11 · Gli errori dei moduli non vengono annunciati né collegati al campo**  
   🟡 media · sforzo M (1-2 giorni) · Tutti i form
 
-  > ◐ **In parte** · quinto giro, 29/12/2026. Componente MessaggioErrore (role=alert) in tutti i moduli, riannunciato anche al secondo tentativo uguale; focus sul campo sbagliato in accesso, peso e preferenze, sul messaggio negli altri. **Manca:** aria-invalid e aria-describedby sul singolo campo in registrazione, abbonamenti, piatti, esercizi, profilo e utenti. In FormEsercizio e nelle azioni di Utenti un salvataggio fallito non mostra ancora nessun messaggio.
+  > ◐ **In parte** · quinto e sesto giro, 29/12/2026. Componente MessaggioErrore (role=alert) in tutti i moduli, riannunciato anche al secondo tentativo uguale; focus sul campo sbagliato in accesso, peso e preferenze, sul messaggio negli altri. **Manca:** aria-invalid e aria-describedby sul singolo campo in registrazione, abbonamenti, piatti, esercizi, profilo e utenti.
 
   22 paragrafi rossi senza regione live e nessun aria-invalid o aria-describedby. Dopo 'Accedi' il lettore di schermo non dice nulla.
 
@@ -963,8 +967,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
 ### Consumi e Costi
 
-- [ ] **CON-04 · Gli importi di bollette e abbonamenti usano type=number, che può rifiutare la virgola**  
+- [x] **CON-04 · Gli importi di bollette e abbonamenti usano type=number, che può rifiutare la virgola**  
   🟡 media · sforzo S (ore) · Bollette / Abbonamenti - form
+
+  > ✅ **Fatta** · sesto giro, 29/12/2026. NumberInput nei tre moduli e parseImporto anche nelle server action: 47,90, 47.90, 1.234,56 e 1.234.
 
   I tre form usano type=number, che il progetto stesso documenta come problematico con la virgola. Nei browser che la rifiutano la validazione nativa blocca l'invio. Il resto dell'app usa NumberInput, quindi l'utente trova due comportamenti diversi.
 
@@ -981,8 +987,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
   <sub>Evidenza: BollettaForm.tsx:37-56, :94-96, :206-223; bollette/types.ts:99-102; README.md:77,93</sub>
 
-- [ ] **CON-06 · 'Segna come pagata' e 'Segna come divisa' senza annulla né gestione errori**  
+- [x] **CON-06 · 'Segna come pagata' e 'Segna come divisa' senza annulla né gestione errori**  
   🟡 media · sforzo S (ore) · Bollette - elenco
+
+  > ✅ **Fatta** · sesto giro, 29/12/2026. Le due spunte hanno un messaggio con Annulla, che rimette stato e data di prima, e un errore se il salvataggio fallisce.
 
   Le spunte agiscono al primo tocco, senza toast con Annulla, che invece l'eliminazione ha, e senza try/catch. Un tocco sbagliato toglie la bolletta dai 'Da pagare' senza che l'utente se ne accorga.
 
@@ -1118,8 +1126,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
   <sub>Evidenza: RicercaAggiungi.tsx:848-882</sub>
 
-- [ ] **ALI-09 · 'Usa questi valori' registra una pesata falsa e cancella la nota**  
+- [x] **ALI-09 · 'Usa questi valori' registra una pesata falsa e cancella la nota**  
   🟡 media · sforzo S (ore) · Obiettivi → Peso
+
+  > ✅ **Fatta** · sesto giro, 29/12/2026. La pesata si registra solo se il peso è cambiato e solo salvando gli obiettivi; la nota di oggi resta, e il calcolatore dice a quando risale l'ultima pesata.
 
   Il calcolatore precompila il peso con l'ultima pesata, anche se vecchia, e 'Usa questi valori' la salva come pesata di oggi prima ancora di salvare gli obiettivi. L'upsert sovrascrive con nota = null.
 
@@ -1138,8 +1148,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
   <sub>Evidenza: DiarioGiorno.tsx:389-402; ObiettiviForm.tsx:38-50, :74-84; alimentazione/queries.ts:372-387; CalcolaObiettivi.tsx:28-45</sub>
 
-- [ ] **ALI-11 · Il salvataggio di un piatto non è atomico**  
+- [x] **ALI-11 · Il salvataggio di un piatto non è atomico**  
   🟡 media · sforzo S (ore) · Piatti
+
+  > ✅ **Fatta** · sesto giro, 29/12/2026. Piatto e ingredienti si salvano in un unico db.batch, anche al ripristino; prima si controlla che il piatto sia dell'utente.
 
   updatePiatto fa update, delete e insert in tre chiamate separate. Se l'ultima fallisce, la ricetta resta senza ingredienti e a 0 kcal. createPiatto ha lo stesso problema.
 
@@ -1147,8 +1159,10 @@ Questi punti chiedono un consulente, un contratto o una scelta di prodotto prima
 
   <sub>Evidenza: alimentazione/queries.ts:746-773, :787-822, :653-665</sub>
 
-- [ ] **ALI-12 · Nelle ricette non si scrivono grammi decimali**  
+- [x] **ALI-12 · Nelle ricette non si scrivono grammi decimali**  
   🟡 media · sforzo S (ore) · Editor piatti
+
+  > ✅ **Fatta** · sesto giro, 29/12/2026. I grammi restano il testo digitato e si convertono solo per i calcoli; un ingrediente senza grammi blocca il salvataggio con un messaggio.
 
   Il campo grammi converte e riscrive il valore a ogni tasto: digitando '2,5' si ottiene '25'. Svuotandolo diventa '0'.
 

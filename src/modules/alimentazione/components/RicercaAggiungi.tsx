@@ -32,7 +32,9 @@ import {
 import { useRicercaAlimenti } from "./useRicercaAlimenti";
 import { RicercaFeedback } from "./RicercaFeedback";
 import { AvvisoDati, AvvisoDatiEsteso } from "./AvvisoDati";
-import { PiattoEditor } from "./PiattoEditor";
+import { BOZZA_PIATTO_NUOVO, PiattoEditor } from "./PiattoEditor";
+import { AvvisoBozza, bozzaPresente, scartaBozza, useBozza } from "@/core/bozza";
+import { useToast } from "@/core/components/Toast";
 import { Modale } from "@/core/components/Modale";
 import { Search, Plus, Check, ArrowLeft, PencilLine } from "lucide-react";
 import { cn, formatDate, oggiIso, parseNumero } from "@/lib/utils";
@@ -65,6 +67,9 @@ const TIPI_NUOVO: { value: TipoNuovo; label: string }[] = [
 ];
 
 type Esito = "ok" | "duplicato" | "errore";
+
+/** La bozza dell'alimento scritto a mano; quella della ricetta è dell'editor. */
+const BOZZA_MANUALE = "alimento:manuale";
 
 interface Duplicato {
   riga: PastoDiario;
@@ -141,6 +146,7 @@ export function RicercaAggiungi({
   const [quantita, setQuantita] = useState("100");
   const [salvando, setSalvando] = useState(false);
   const [error, setError] = useErroreModulo();
+  const toast = useToast();
   const [aggiunti, setAggiunti] = useState<string[]>([]);
   const [duplicato, setDuplicato] = useState<Duplicato | null>(null);
 
@@ -273,6 +279,7 @@ export function RicercaAggiungi({
       return "duplicato";
     }
     await salvaPiattoSeServe(a, salvaPiatto);
+    if (sel && manualeNuovo) scartaBozza(BOZZA_MANUALE);
     setAggiunti((prev) => [...prev, a.nome]);
     return "ok";
   }
@@ -321,6 +328,20 @@ export function RicercaAggiungi({
     }
   }
 
+  /**
+   * Un tocco sul velo o Esc possono scappare: quello che si è scritto resta
+   * da parte, e il messaggio offre di riprenderlo subito.
+   */
+  function chiudiNuovo() {
+    setNuovoAperto(false);
+    if (bozzaPresente(tipoNuovo === "singolo" ? BOZZA_MANUALE : BOZZA_PIATTO_NUOVO)) {
+      toast({
+        messaggio: "Piatto non salvato: l'ho tenuto da parte.",
+        azione: { label: "Riprendi", onClick: () => setNuovoAperto(true) },
+      });
+    }
+  }
+
   // ---- Risoluzione del doppione ----
   function chiudiDuplicato() {
     setDuplicato(null);
@@ -346,6 +367,7 @@ export function RicercaAggiungi({
         quantita_g: Number(duplicato.riga.quantita_g) + duplicato.grammi,
       });
       await salvaPiattoSeServe(duplicato.alimento, duplicato.salvaPiatto);
+      if (sel && manualeNuovo) scartaBozza(BOZZA_MANUALE);
       setAggiunti((prev) => [...prev, duplicato.alimento.nome]);
       setDuplicato(null);
       setSel(null);
@@ -630,7 +652,7 @@ export function RicercaAggiungi({
           sottotitolo={`Finirà nel diario di ${formatDate(data)}, ${PASTI.find((p) => p.value === pasto)?.label.toLowerCase()}.`}
           icona={PencilLine}
           larghezza={tipoNuovo === "composto" ? "larga" : "media"}
-          onChiudi={() => setNuovoAperto(false)}
+          onChiudi={chiudiNuovo}
         >
           <div className="space-y-4">
             <div className="space-y-2">
@@ -866,6 +888,17 @@ function FormManuale({
     sale: "",
   });
   const [errore, setErrore] = useErroreModulo();
+  const bozza = useBozza(
+    BOZZA_MANUALE,
+    { nome, marca, porzioneNome, porzioneG, campi },
+    (b) => {
+      setNome(b.nome);
+      setMarca(b.marca);
+      setPorzioneNome(b.porzioneNome);
+      setPorzioneG(b.porzioneG);
+      setCampi(b.campi);
+    }
+  );
 
   function continua() {
     if (!nome.trim()) {
@@ -886,6 +919,8 @@ function FormManuale({
       return;
     }
     const g = parseNumero(porzioneG);
+    // La bozza resta: qui non si è salvato ancora niente, e da "Indietro" si
+    // deve ritrovare quello che si è scritto. La toglie chi lo mette nel diario.
     onContinua({
       nome: nome.trim(),
       marca: marca.trim(),
@@ -898,6 +933,7 @@ function FormManuale({
 
   return (
     <div className="space-y-3 rounded-lg border p-4">
+      <AvvisoBozza ripresa={bozza.ripresa} onRicomincia={bozza.ricomincia} />
       <p className="text-sm text-muted-foreground">
         Valori <span className="font-medium">per 100 g</span>, come sulle
         etichette.
@@ -951,7 +987,13 @@ function FormManuale({
         <button onClick={continua} className={bottonePrimarioClass}>
           Continua
         </button>
-        <button onClick={onAnnulla} className={bottoneClass}>
+        <button
+          onClick={() => {
+            bozza.chiudi();
+            onAnnulla();
+          }}
+          className={bottoneClass}
+        >
           Annulla
         </button>
       </div>

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, useCallback } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useCallback } from "react";
 import { StatoErrore } from "@/core/components/Dati";
 import Link from "next/link";
-import { Plus, Trash2, Search, X, Flame, ClipboardList } from "lucide-react";
+import { Plus, Trash2, Search, X, Flame, ClipboardList, LoaderCircle, TriangleAlert } from "lucide-react";
 import {
   getAllenamento,
   aggiungiSerie,
@@ -20,6 +20,13 @@ import { cercaEsercizi, muscoliDisegnabili, type Esercizio } from "../types";
 import { NOME_MUSCOLO } from "../muscoli/tipi";
 import { Miniatura } from "./Miniatura";
 import { isCardio } from "../met";
+import {
+  dimenticaNonInviata,
+  riprendiNonInviata,
+  segnaNonInviata,
+  valoriUguali,
+  type ValoriSerie,
+} from "../serieNonInviate";
 import { formatDate, numeroFacoltativo } from "@/lib/utils";
 import { useToast } from "@/core/components/Toast";
 import { Card, CardTitle } from "@/core/components/ui";
@@ -79,13 +86,54 @@ export function AllenamentoDettaglio({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
-  async function handleEliminaSerie(s: Serie) {
+  /**
+   * Gli ultimi valori confermati dal server, serie per serie. A parte da
+   * `dati` perché la conferma può arrivare quando la riga non c'è più: si è
+   * toccato il cestino col numero ancora in viaggio.
+   */
+  const confermate = useRef(new Map<string, ValoriSerie>());
+
+  /** Mette subito in pagina i valori confermati, senza aspettare la rilettura. */
+  function confermaSerie(idSerie: string, valori: ValoriSerie) {
+    setDati((prev) =>
+      prev && prev !== "assente"
+        ? {
+            ...prev,
+            serie: prev.serie.map((x) => (x.id === idSerie ? { ...x, ...valori } : x)),
+          }
+        : prev
+    );
+    load();
+  }
+
+  /** `ultimi`: gli ultimi numeri scritti, che `dati` può non avere ancora. */
+  async function handleEliminaSerie(originale: Serie, ultimi: ValoriSerie) {
+    const s: Serie = { ...originale, ...ultimi };
     setDati((prev) =>
       prev && prev !== "assente"
         ? { ...prev, serie: prev.serie.filter((x) => x.id !== s.id) }
         : prev
     );
-    await eliminaSerie(s.id);
+    try {
+      await eliminaSerie(s.id);
+    } catch {
+      toast({ messaggio: "Serie non eliminata: controlla la connessione e riprova.", tono: "errore" });
+      // Rimessa da qui e non rileggendo: senza rete anche la rilettura
+      // fallisce, e la riga su cui riprovare non ci sarebbe più.
+      setDati((prev) =>
+        prev && prev !== "assente" && !prev.serie.some((x) => x.id === s.id)
+          ? {
+              ...prev,
+              serie: [
+                ...prev.serie,
+                { ...originale, ...confermate.current.get(s.id) },
+              ].sort((x, y) => x.ordine - y.ordine),
+            }
+          : prev
+      );
+      return;
+    }
+    dimenticaNonInviata(s.id);
     toast({
       messaggio: `Serie di "${s.esercizio_nome}" eliminata`,
       azione: {
@@ -132,8 +180,10 @@ export function AllenamentoDettaglio({ id }: { id: string }) {
         </p>
       ) : (
         <ul className="space-y-3">
-          {gruppi.map((g, i) => (
-            <li key={`${g.id}-${i}`} className="rounded-lg border bg-card p-3">
+          {gruppi.map((g) => (
+            // La prima serie e non la posizione: togliendo un gruppo, quelli
+            // sotto non devono ripartire da capo.
+            <li key={g.serie[0].id} className="rounded-lg border bg-card p-3">
               <div className="flex items-center justify-between gap-2">
                 <Link
                   href={`/esercizio/catalogo/${g.id}`}
@@ -149,12 +199,17 @@ export function AllenamentoDettaglio({ id }: { id: string }) {
               <ul className="mt-2 space-y-1">
                 {g.serie.map((s, n) => (
                   <RigaSerie
-                    key={s.id}
+                    // Il tipo entra nella chiave: per una serie vuota si sa solo
+                    // quando arriva il catalogo, e i due campi cambiano
+                    // significato. Senza ripartire, i minuti restavano nel
+                    // campo delle ripetizioni.
+                    key={`${s.id}-${serieCardio(s, perId.get(s.esercizio_id))}`}
                     serie={s}
                     numero={n + 1}
                     cardio={serieCardio(s, perId.get(s.esercizio_id))}
-                    onElimina={() => handleEliminaSerie(s)}
-                    onSalvato={load}
+                    onElimina={(ultimi) => handleEliminaSerie(s, ultimi)}
+                    onConfermata={(valori) => confermate.current.set(s.id, valori)}
+                    onSalvato={(valori) => confermaSerie(s.id, valori)}
                   />
                 ))}
               </ul>
@@ -197,25 +252,52 @@ export function AllenamentoDettaglio({ id }: { id: string }) {
  * Si salvano lasciando il campo, senza pulsanti: partendo da una scheda i
  * carichi previsti quasi mai coincidono con quelli sollevati davvero, e
  * correggerli deve costare quanto scriverli.
+ *
+ * Senza pulsanti bisogna però dire com'è andata: al posto del numero della
+ * serie gira una rotella mentre si salva e compare un avviso se non riesce,
+ * con "Riprova". Si ritenta anche da soli quando torna la rete o si riapre
+ * l'app, e quello che non è partito resta sul telefono (serieNonInviate.ts).
  */
 function RigaSerie({
   serie,
   numero,
-  cardio,
+  cardio: cardioPrevisto,
   onElimina,
+  onConfermata,
   onSalvato,
 }: {
   serie: Serie;
   numero: number;
   cardio: boolean;
-  onElimina: () => void;
-  onSalvato: () => void;
+  onElimina: (ultimi: ValoriSerie) => void;
+  /** A ogni risposta buona, anche se intanto è partito altro. */
+  onConfermata: (valori: ValoriSerie) => void;
+  /** Quando non c'è più niente in viaggio. */
+  onSalvato: (valori: ValoriSerie) => void;
 }) {
+  // Quello che era rimasto sul telefono l'ultima volta: è da lì che riparte la
+  // riga, e l'effetto più sotto lo rispedisce. Si legge già al primo disegno
+  // (la pagina arriva dal client, il server qui non disegna niente) perché
+  // decide anche quali due campi mostrare: dei minuti in attesa su una serie
+  // vuota sono cardio anche se il catalogo non è ancora arrivato.
+  const [rimasti] = useState(() =>
+    riprendiNonInviata(serie.id, {
+      ripetizioni: serie.ripetizioni,
+      peso_kg: serie.peso_kg,
+      durata_min: serie.durata_min,
+      distanza_km: serie.distanza_km,
+    })
+  );
+  const partenza = rimasti ? { ...serie, ...rimasti } : serie;
+  const haCardio = partenza.durata_min !== null || partenza.distanza_km !== null;
+  const haForza = partenza.ripetizioni !== null || partenza.peso_kg !== null;
+  const cardio = rimasti && haCardio !== haForza ? haCardio : cardioPrevisto;
+
   const [a, setA] = useState(
-    (cardio ? serie.durata_min : serie.ripetizioni)?.toString() ?? ""
+    (cardio ? partenza.durata_min : partenza.ripetizioni)?.toString() ?? ""
   );
   const [b, setB] = useState(
-    (cardio ? serie.distanza_km : serie.peso_kg)?.toString() ?? ""
+    (cardio ? partenza.distanza_km : partenza.peso_kg)?.toString() ?? ""
   );
 
   /*
@@ -230,25 +312,105 @@ function RigaSerie({
   // distingue i colori, o chi guarda il telefono al sole in palestra.
   const idErrore = useId();
 
+  const [esito, setEsito] = useState<"fermo" | "in-corso" | "errore">("fermo");
+  /** Com'è la serie sul server, per quanto ne sappiamo. */
+  const sulServer = useRef<ValoriSerie>({
+    ripetizioni: serie.ripetizioni,
+    peso_kg: serie.peso_kg,
+    durata_min: serie.durata_min,
+    distanza_km: serie.distanza_km,
+  });
+  /** Quello che sta viaggiando adesso, se c'è. */
+  const inViaggio = useRef<ValoriSerie | null>(null);
+  /** Tutto quello spedito e mai confermato: vedi serieNonInviate.ts. */
+  const nonConfermati = useRef<ValoriSerie[]>([]);
+  const invio = useRef(0);
+  /** L'ultima versione scritta qui, arrivata o no. */
+  const ultimi = () =>
+    inViaggio.current ?? nonConfermati.current.at(-1) ?? sulServer.current;
+
+  async function spedisci(valori: ValoriSerie) {
+    // Passando da un campo all'altro possono partirne due di fila: conta solo
+    // l'ultimo, che porta tutti e due i numeri.
+    const numero = ++invio.current;
+    inViaggio.current = valori;
+    segnaNonInviata(serie.id, [sulServer.current, ...nonConfermati.current], valori);
+    nonConfermati.current.push(valori);
+    setEsito("in-corso");
+    try {
+      await aggiornaSerie(serie.id, valori);
+      sulServer.current = valori;
+      onConfermata(valori);
+      if (numero !== invio.current) return;
+      inViaggio.current = null;
+      nonConfermati.current = [];
+      dimenticaNonInviata(serie.id);
+      setEsito("fermo");
+      onSalvato(valori);
+    } catch {
+      if (numero !== invio.current) return;
+      inViaggio.current = null;
+      setEsito("errore");
+    }
+  }
+
   async function salva() {
     const na = numeroFacoltativo(a);
     const nb = numeroFacoltativo(b);
     const errati = { a: Number.isNaN(na), b: Number.isNaN(nb) };
     setInvalido(errati);
     if (errati.a || errati.b) return;
-    const invariato = cardio
-      ? na === serie.durata_min && nb === serie.distanza_km
-      : na === serie.ripetizioni && nb === serie.peso_kg;
-    if (invariato) return;
 
-    await aggiornaSerie(serie.id, {
-      ripetizioni: cardio ? serie.ripetizioni : na,
-      peso_kg: cardio ? serie.peso_kg : nb,
-      durata_min: cardio ? na : serie.durata_min,
-      distanza_km: cardio ? nb : serie.distanza_km,
-    });
-    onSalvato();
+    // I due campi che non si vedono si prendono dall'ultima versione scritta,
+    // non dal server: lì potrebbero mancare ancora, e si cancellerebbero.
+    const s = ultimi();
+    const valori: ValoriSerie = {
+      ripetizioni: cardio ? s.ripetizioni : na,
+      peso_kg: cardio ? s.peso_kg : nb,
+      durata_min: cardio ? na : s.durata_min,
+      distanza_km: cardio ? nb : s.distanza_km,
+    };
+    // Dopo un errore si rispedisce comunque, anche se è tornato il numero di
+    // prima: la richiesta fallita potrebbe essere arrivata lo stesso.
+    if (inViaggio.current) {
+      if (valoriUguali(valori, inViaggio.current)) return;
+    } else if (
+      nonConfermati.current.length === 0 &&
+      valoriUguali(valori, sulServer.current)
+    ) {
+      return;
+    }
+    await spedisci(valori);
   }
+
+  useEffect(() => {
+    if (rimasti) void spedisci(rimasti);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /*
+    Tre momenti in cui salvare senza che si tocchi niente: la rete che torna,
+    l'app che torna in primo piano dopo un errore, e l'app che va in secondo
+    piano col cursore ancora nel campo — posare il telefono fra una serie e
+    l'altra non fa uscire dal campo.
+  */
+  const attuale = useRef({ salva, esito });
+  attuale.current = { salva, esito };
+  useEffect(() => {
+    const riprova = () => {
+      if (attuale.current.esito === "errore") void attuale.current.salva();
+    };
+    const visibilita = () => {
+      if (document.visibilityState === "hidden") void attuale.current.salva();
+      else riprova();
+    };
+    window.addEventListener("online", riprova);
+    document.addEventListener("visibilitychange", visibilita);
+    return () => {
+      window.removeEventListener("online", riprova);
+      document.removeEventListener("visibilitychange", visibilita);
+    };
+  }, []);
 
   const campo =
     "h-9 w-16 rounded-md border bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-primary-anello";
@@ -258,7 +420,15 @@ function RigaSerie({
   return (
     <li className="border-t pt-1 text-sm">
       <div className="flex min-h-11 items-center gap-2">
-        <span className="w-5 shrink-0 text-muted-foreground">{numero}.</span>
+        <span className="w-5 shrink-0 text-muted-foreground">
+          {esito === "in-corso" ? (
+            <LoaderCircle className="h-4 w-4 motion-safe:animate-spin" aria-label="Salvo" />
+          ) : esito === "errore" ? (
+            <TriangleAlert className="h-4 w-4 text-destructive" aria-hidden />
+          ) : (
+            `${numero}.`
+          )}
+        </span>
         <input
           type="text"
           inputMode={cardio ? "decimal" : "numeric"}
@@ -297,7 +467,7 @@ function RigaSerie({
           <IconButton
             label={`Elimina la serie ${numero} di ${serie.esercizio_nome}`}
             tono="distruttivo"
-            onClick={onElimina}
+            onClick={() => onElimina(ultimi())}
           >
             <Trash2 className="h-4 w-4" />
           </IconButton>
@@ -308,6 +478,18 @@ function RigaSerie({
           Non è un numero (va bene anche la virgola, es. 62,5): non l&apos;ho
           salvato, resta il valore di prima.
         </p>
+      )}
+      {esito === "errore" && (
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 pb-1 pl-7 text-xs text-destructive">
+          Non salvata: il numero resta sul telefono e riprovo quando torna la rete.
+          <button
+            type="button"
+            onClick={salva}
+            className="inline-flex min-h-11 items-center font-medium underline lg:min-h-0"
+          >
+            Riprova ora
+          </button>
+        </div>
       )}
     </li>
   );
@@ -323,6 +505,7 @@ function AggiungiScheda({
   schede: SchedaRiepilogo[];
   onAggiunta: (serie: number, nome: string) => void;
 }) {
+  const toast = useToast();
   const [scelta, setScelta] = useState("");
   const [inCorso, setInCorso] = useState(false);
   const utilizzabili = schede.filter((s) => s.voci > 0);
@@ -336,6 +519,8 @@ function AggiungiScheda({
       const n = await aggiungiSchedaAdAllenamento(allenamentoId, scheda.id);
       setScelta("");
       onAggiunta(n, scheda.nome);
+    } catch {
+      toast({ messaggio: "Scheda non aggiunta: controlla la connessione e riprova.", tono: "errore" });
     } finally {
       setInCorso(false);
     }
@@ -387,14 +572,24 @@ function IntestazioneAllenamento({
   const [nome, setNome] = useState(dati.nome ?? "");
   const [durata, setDurata] = useState(dati.durata_min?.toString() ?? "");
   const [data, setData] = useState(dati.data);
+  const [inCorso, setInCorso] = useState(false);
+  const toast = useToast();
 
   async function salva() {
-    await aggiornaAllenamento(dati.id, {
-      data: data || dati.data,
-      nome: nome.trim() || null,
-      durata_min: durata ? Number(durata) : null,
-      note: dati.note,
-    });
+    setInCorso(true);
+    try {
+      await aggiornaAllenamento(dati.id, {
+        data: data || dati.data,
+        nome: nome.trim() || null,
+        durata_min: durata ? Number(durata) : null,
+        note: dati.note,
+      });
+    } catch {
+      toast({ messaggio: "Non salvato: controlla la connessione e riprova.", tono: "errore" });
+      return;
+    } finally {
+      setInCorso(false);
+    }
     setModifica(false);
     onSalvato();
   }
@@ -437,8 +632,8 @@ function IntestazioneAllenamento({
           </label>
         </div>
         <div className="flex gap-2">
-          <button onClick={salva} className={bottonePrimarioClass}>
-            Salva
+          <button onClick={salva} disabled={inCorso} className={bottonePrimarioClass}>
+            {inCorso ? "Salvo…" : "Salva"}
           </button>
           <button onClick={() => setModifica(false)} className={bottoneClass}>
             Annulla
@@ -584,6 +779,8 @@ function FormSerie({
         quante ? Number(quante) : 1
       );
       onAggiunta();
+    } catch {
+      setErrore("Serie non aggiunte: controlla la connessione e riprova.");
     } finally {
       setInCorso(false);
     }

@@ -44,10 +44,18 @@ export function useDialogoModale(onChiudi: () => void) {
       e.preventDefault(); // niente chiusura nativa: decide onChiudi
       chiudi.current();
     };
+    // Due Esc di fila: al secondo il browser può chiudere da sé, senza passare
+    // da "cancel". Senza questo la finestra spariva ma per l'app era aperta.
+    // L'evento arriva in ritardo: se nel frattempo è stata riaperta non conta.
+    const chiusa = () => {
+      if (!dialogo.open) chiudi.current();
+    };
     dialogo.addEventListener("cancel", annulla);
+    dialogo.addEventListener("close", chiusa);
 
     return () => {
       dialogo.removeEventListener("cancel", annulla);
+      dialogo.removeEventListener("close", chiusa);
       if (dialogo.open) dialogo.close();
       // Il focus torna dove era, se quell'elemento c'è ancora.
       if (prima && prima.isConnected) prima.focus();

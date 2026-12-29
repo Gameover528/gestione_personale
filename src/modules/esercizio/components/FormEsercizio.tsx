@@ -84,6 +84,8 @@ export function FormEsercizio() {
         note: note.trim() || null,
       });
       router.push("/esercizio/miei");
+    } catch {
+      setErrore("Non salvato: controlla la connessione e riprova.");
     } finally {
       setInCorso(false);
     }

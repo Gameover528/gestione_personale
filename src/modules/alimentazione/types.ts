@@ -394,6 +394,11 @@ export interface DatiCorporei {
   obiettivo: "perdere" | "mantenere" | "aumentare";
 }
 
+/** Come si leggono: con il giorno dell'ultima pesata, da cui viene il peso. */
+export interface DatiCorporeiLetti extends DatiCorporei {
+  pesata_del?: string;
+}
+
 export const ATTIVITA: { valore: number; label: string }[] = [
   { valore: 1.2, label: "Sedentario (ufficio, niente sport)" },
   { valore: 1.375, label: "Leggermente attivo (1-3 allenamenti a settimana)" },

@@ -10,6 +10,7 @@ import {
   hrefForMacroArea,
 } from "@/core/modules/registry";
 import { ThemeToggle } from "@/core/theme/ThemeToggle";
+import { svuotaBozze } from "@/core/bozza";
 import { useDialogoModale } from "@/core/components/Modale";
 import { vociFuoriBarra } from "@/core/navigazione/barra";
 import type { Ruolo } from "@/lib/auth/roles";
@@ -160,7 +161,7 @@ export function HeaderMobile({
             <SlidersHorizontal className="h-5 w-5 text-muted-foreground" />
             Preferenze moduli
           </Link>
-          <form action="/auth/signout" method="post" className="border-t">
+          <form action="/auth/signout" method="post" onSubmit={svuotaBozze} className="border-t">
             <button
               type="submit"
               className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition active:bg-accent"

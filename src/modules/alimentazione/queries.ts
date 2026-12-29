@@ -27,6 +27,8 @@ import {
   type ValoriNutrizionali,
   type GiornoValori,
   type DatiCorporei,
+  type DatiCorporeiLetti,
+  problemaDatiCorporei,
 } from "./types";
 
 /**
@@ -239,7 +241,7 @@ export async function ripristinaPasto(riga: PastoDiario): Promise<void> {
   const user = await requireSessionUser();
   await getDb()
     .prepare(
-      `insert into diario_pasti (id, user_id, data, ${COLONNE_PASTO.join(", ")}, created_at)
+      `insert or ignore into diario_pasti (id, user_id, data, ${COLONNE_PASTO.join(", ")}, created_at)
        values (?, ?, ?, ${COLONNE_PASTO.map(() => "?").join(", ")}, ?)`
     )
     .bind(
@@ -846,14 +848,20 @@ export async function getPiatto(id: string): Promise<PiattoConIngredienti> {
   return { ...piatto, ingredienti: results ?? [] };
 }
 
-async function inserisciIngredienti(
+/**
+ * Le istruzioni per gli ingredienti, da mettere nello stesso batch del piatto.
+ *
+ * Prima piatto, cancellazione e reinserimento erano tre chiamate: se cadeva
+ * l'ultima, la ricetta restava senza ingredienti e a 0 kcal. Un batch di D1 è
+ * una transazione: passa tutto o niente.
+ */
+function istruzioniIngredienti(
   db: D1Database,
   piattoId: string,
   userId: string,
   ingredienti: IngredienteInput[]
-) {
-  if (ingredienti.length === 0) return;
-  const statements = ingredienti.map((i) =>
+): D1PreparedStatement[] {
+  return ingredienti.map((i) =>
     db
       .prepare(
         `insert into piatto_ingredienti
@@ -878,7 +886,6 @@ async function inserisciIngredienti(
         i.fonte
       )
   );
-  await db.batch(statements);
 }
 
 /** Valori per 100 g da salvare sulla riga del piatto: solo se e' di tipo diretto. */
@@ -895,7 +902,7 @@ export async function createPiatto(
   const id = crypto.randomUUID();
   const v = valoriDaSalvare(input);
 
-  await db
+  const piatto = db
     .prepare(
       `insert into piatti
         (id, user_id, nome, marca, tipo, porzione_nome, porzione_g,
@@ -917,12 +924,12 @@ export async function createPiatto(
       v.fibre,
       v.zuccheri,
       v.sale
-    )
-    .run();
+    );
 
-  if (input.tipo === "composto") {
-    await inserisciIngredienti(db, id, user.id, ingredienti);
-  }
+  await db.batch([
+    piatto,
+    ...(input.tipo === "composto" ? istruzioniIngredienti(db, id, user.id, ingredienti) : []),
+  ]);
   invalidaAlimentazione();
   return id;
 }
@@ -936,7 +943,15 @@ export async function updatePiatto(
   const db = getDb();
   const v = valoriDaSalvare(input);
 
-  await db
+  // L'update filtra per utente, ma gli ingredienti si inseriscono comunque:
+  // senza questo controllo finirebbero agganciati al piatto di un altro.
+  const suo = await db
+    .prepare("select 1 from piatti where id = ? and user_id = ?")
+    .bind(id, user.id)
+    .first();
+  if (!suo) throw new Error("Piatto non trovato");
+
+  const piatto = db
     .prepare(
       `update piatti
           set nome = ?, marca = ?, tipo = ?, porzione_nome = ?, porzione_g = ?,
@@ -959,19 +974,17 @@ export async function updatePiatto(
       v.sale,
       id,
       user.id
-    )
-    .run();
+    );
 
   // Gli ingredienti vengono riscritti da zero; per un piatto diretto la
   // cancellazione ripulisce quelli eventualmente rimasti da quando era composto.
-  await db
-    .prepare("delete from piatto_ingredienti where piatto_id = ? and user_id = ?")
-    .bind(id, user.id)
-    .run();
-
-  if (input.tipo === "composto") {
-    await inserisciIngredienti(db, id, user.id, ingredienti);
-  }
+  await db.batch([
+    piatto,
+    db
+      .prepare("delete from piatto_ingredienti where piatto_id = ? and user_id = ?")
+      .bind(id, user.id),
+    ...(input.tipo === "composto" ? istruzioniIngredienti(db, id, user.id, ingredienti) : []),
+  ]);
   invalidaAlimentazione();
 }
 
@@ -994,9 +1007,9 @@ export async function ripristinaPiatto(
   const user = await requireSessionUser();
   const db = getDb();
 
-  await db
+  const inserimento = db
     .prepare(
-      `insert into piatti
+      `insert or ignore into piatti
         (id, user_id, nome, marca, tipo, porzione_nome, porzione_g,
          kcal_100, proteine_100, carboidrati_100, grassi_100, fibre_100, zuccheri_100, sale_100, created_at)
        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -1017,18 +1030,17 @@ export async function ripristinaPiatto(
       piatto.zuccheri_100,
       piatto.sale_100,
       piatto.created_at
-    )
-    .run();
+    );
 
-  if (piatto.ingredienti.length === 0) return;
   const stmt = db.prepare(
-    `insert into piatto_ingredienti
+    `insert or ignore into piatto_ingredienti
       (id, piatto_id, user_id, nome_alimento, marca, quantita_g,
        kcal_100, proteine_100, carboidrati_100, grassi_100, fibre_100, zuccheri_100, sale_100, fonte)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
-  await db.batch(
-    piatto.ingredienti.map((i) =>
+  await db.batch([
+    inserimento,
+    ...piatto.ingredienti.map((i) =>
       stmt.bind(
         i.id,
         piatto.id,
@@ -1045,8 +1057,8 @@ export async function ripristinaPiatto(
         i.sale_100,
         i.fonte
       )
-    )
-  );
+    ),
+  ]);
 }
 
 // ----------------------- Dati corporei (calcolo obiettivi) -----------------------
@@ -1060,7 +1072,7 @@ const CHIAVE_CORPO = "alimentazione:corpo";
  * si ritroverebbe gli obiettivi calcolati su un numero fermo a mesi fa. Quello
  * salvato qui resta come ripiego per chi il registro non lo usa.
  */
-export async function getDatiCorporei(): Promise<DatiCorporei | null> {
+export async function getDatiCorporei(): Promise<DatiCorporeiLetti | null> {
   const user = await requireSessionUser();
   const row = await getDb()
     .prepare("select value from user_preferences where user_id = ? and key = ?")
@@ -1070,22 +1082,51 @@ export async function getDatiCorporei(): Promise<DatiCorporei | null> {
   try {
     const dati = JSON.parse(row.value) as DatiCorporei;
     const ultima = await ultimaPesata();
-    return ultima ? { ...dati, peso_kg: ultima.peso_kg } : dati;
+    return ultima
+      ? { ...dati, peso_kg: ultima.peso_kg, pesata_del: ultima.data }
+      : dati;
   } catch {
     return null;
   }
 }
 
 /**
- * Salva i dati corporei e, con essi, una pesata di oggi.
+ * Salva i dati corporei e, se il peso è cambiato, una pesata di oggi.
  *
  * Il campo "peso" del calcolatore è a tutti gli effetti una pesata: scriverlo
  * solo nelle preferenze lo avrebbe lasciato fuori dal registro, e alla lettura
  * successiva sarebbe stato scavalcato dall'ultima pesata vera, facendo
  * sembrare che il salvataggio non avesse funzionato.
+ *
+ * Solo se è cambiato, però: il campo arriva già compilato con l'ultima
+ * pesata, anche di mesi fa, e salvarla com'è scriveva nel registro che oggi
+ * si pesa quanto allora. E se oggi una pesata c'è già, la sua nota resta.
+ *
+ * "Cambiato" rispetto a `pesoCompilato`, quello con cui il campo era arrivato,
+ * e non all'ultima pesata di adesso: se intanto ci si è pesati dal telefono,
+ * un numero mai toccato sembrerebbe nuovo e sostituirebbe la pesata vera.
  */
-export async function saveDatiCorporei(dati: DatiCorporei): Promise<void> {
+export async function saveDatiCorporei(
+  input: DatiCorporei,
+  pesoCompilato: number | null
+): Promise<void> {
   const user = await requireSessionUser();
+  // Solo i campi previsti: l'argomento arriva dal client, e fra quelli letti
+  // c'è la data della pesata, che qui non va salvata.
+  const dati: DatiCorporei = {
+    sesso: input.sesso === "donna" ? "donna" : "uomo",
+    eta: Number(input.eta),
+    peso_kg: Number(input.peso_kg),
+    altezza_cm: Number(input.altezza_cm),
+    attivita: Number(input.attivita),
+    obiettivo: input.obiettivo,
+  };
+  const numeri = [dati.eta, dati.peso_kg, dati.altezza_cm, dati.attivita];
+  const problema = numeri.every(Number.isFinite)
+    ? problemaDatiCorporei(dati)
+    : "Dati corporei non validi";
+  if (problema) throw new Error(problema);
+
   await getDb()
     .prepare(
       `insert into user_preferences (user_id, key, value, updated_at)
@@ -1095,8 +1136,14 @@ export async function saveDatiCorporei(dati: DatiCorporei): Promise<void> {
     .bind(user.id, CHIAVE_CORPO, JSON.stringify(dati))
     .run();
 
-  if (dati.peso_kg > 0) {
-    await salvaPesata({ data: oggiIso(), peso_kg: dati.peso_kg, nota: null });
+  if (dati.peso_kg !== pesoCompilato) {
+    const ultima = await ultimaPesata();
+    const oggi = oggiIso();
+    await salvaPesata({
+      data: oggi,
+      peso_kg: dati.peso_kg,
+      nota: ultima?.data === oggi ? ultima.nota : null,
+    });
   }
   invalidaAlimentazione();
 }

@@ -80,12 +80,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div className="pointer-events-none fixed inset-x-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 lg:bottom-4">
         <div role="alert" className="flex w-full flex-col items-center gap-2">
           {errori.map((t) => (
-            <VoceToast key={t.id} t={t} onChiudi={() => chiudi(t.id)} />
+            <VoceToast key={t.id} t={t} onChiudi={() => chiudi(t.id)} onFallita={mostra} />
           ))}
         </div>
         <div aria-live="polite" aria-atomic="false" className="flex w-full flex-col items-center gap-2">
           {altri.map((t) => (
-            <VoceToast key={t.id} t={t} onChiudi={() => chiudi(t.id)} />
+            <VoceToast key={t.id} t={t} onChiudi={() => chiudi(t.id)} onFallita={mostra} />
           ))}
         </div>
       </div>
@@ -98,7 +98,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
  * attivo — puntatore sopra, focus dentro — e riparte solo quando non ne resta
  * nessuno: se tolgo il dito ma il focus è ancora sul pulsante, deve restare.
  */
-function VoceToast({ t, onChiudi }: { t: ToastItem; onChiudi: () => void }) {
+function VoceToast({
+  t,
+  onChiudi,
+  onFallita,
+}: {
+  t: ToastItem;
+  onChiudi: () => void;
+  onFallita: (t: ToastInput) => void;
+}) {
   const durata = t.tono === "errore" ? null : t.azione ? DURATA_CON_AZIONE : DURATA_SEMPLICE;
   const restante = useRef(durata ?? 0);
   const partito = useRef(0);
@@ -179,7 +187,21 @@ function VoceToast({ t, onChiudi }: { t: ToastItem; onChiudi: () => void }) {
         <button
           onClick={async () => {
             chiudi();
-            await t.azione!.onClick();
+            // Un "Annulla" che non riesce va detto: il messaggio è sparito e
+            // si crederebbe di aver rimesso tutto a posto. Una volta per
+            // tutti, invece che in ognuno dei posti che lo offrono. Si può
+            // ritentare senza danni: i ripristini usano "insert or ignore",
+            // perché il primo tentativo può essere arrivato e aver perso solo
+            // la risposta.
+            try {
+              await t.azione!.onClick();
+            } catch {
+              onFallita({
+                messaggio: `"${t.azione!.label}" non è riuscito: controlla la connessione e riprova.`,
+                tono: "errore",
+                azione: t.azione,
+              });
+            }
           }}
           className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border px-3 font-medium transition hover:bg-accent lg:min-h-0 lg:py-1.5"
         >

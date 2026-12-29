@@ -64,6 +64,8 @@ export function UtentiSettings({
       const res = await generaPasswordTemporaneaAction(id);
       if (res.error) setErroreAzione(res.error);
       else if (res.password) setTemporanea({ email, password: res.password });
+    } catch {
+      setErroreAzione("Non sono riuscito a generare la password: controlla la connessione e riprova.");
     } finally {
       setAzioneInCorso(null);
     }
@@ -76,6 +78,8 @@ export function UtentiSettings({
       const res = await impostaStatoUtenteAction(id, nuovoStato);
       if (res.error) setErroreAzione(res.error);
       else router.refresh();
+    } catch {
+      setErroreAzione("Modifica non salvata: controlla la connessione e riprova.");
     } finally {
       setAzioneInCorso(null);
     }
@@ -88,6 +92,8 @@ export function UtentiSettings({
       const res = await impostaRuoloUtenteAction(id, nuovoRuolo);
       if (res.error) setErroreAzione(res.error);
       else router.refresh();
+    } catch {
+      setErroreAzione("Modifica non salvata: controlla la connessione e riprova.");
     } finally {
       setAzioneInCorso(null);
     }

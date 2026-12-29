@@ -10,7 +10,7 @@ import {
   type Frequenza,
   type Rata,
 } from "./types";
-import { oggiIso } from "@/lib/utils";
+import { oggiIso, parseImporto } from "@/lib/utils";
 
 const MAX_RATE_PER_GENERAZIONE = 2000; // rete di sicurezza contro loop involontari
 
@@ -117,7 +117,7 @@ export async function creaAbbonamentoAction(
   const user = await requireSessionUser();
 
   const nome = String(formData.get("nome") || "").trim();
-  const importo = Number(formData.get("importo") || 0);
+  const importo = parseImporto(String(formData.get("importo") ?? ""));
   const frequenza = String(formData.get("frequenza") || "mensile") as AbbonamentoInput["frequenza"];
   const data_inizio = String(formData.get("data_inizio") || "");
   const note = String(formData.get("note") || "").trim() || null;
@@ -154,7 +154,7 @@ export async function aggiornaAbbonamentoAction(
   const user = await requireSessionUser();
   const id = String(formData.get("id") || "");
   const nome = String(formData.get("nome") || "").trim();
-  const importo = Number(formData.get("importo") || 0);
+  const importo = parseImporto(String(formData.get("importo") ?? ""));
   const note = String(formData.get("note") || "").trim() || null;
   const automatico = formData.get("addebito_automatico") === "on" ? 1 : 0;
 
@@ -416,9 +416,15 @@ export async function ripristinaAbbonamento(
   const user = await requireSessionUser();
   const db = getDb();
 
-  await db
+  /*
+    Tutto in un batch, cioè o tutto o niente. Con l'abbonamento già rimesso e
+    le rate no, la prima pagina aperta le avrebbe rigenerate all'importo di
+    oggi, e ritentando l'annulla quelle vere sarebbero state ignorate perché
+    alla loro data ce n'era già una.
+  */
+  const abbonamento = db
     .prepare(
-      `insert into abbonamenti
+      `insert or ignore into abbonamenti
         (id, user_id, nome, importo, frequenza, data_inizio, stato, data_ripresa, note, created_at, addebito_automatico)
        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
@@ -435,17 +441,16 @@ export async function ripristinaAbbonamento(
       a.created_at,
       // Arriva dal client (è l'annulla di una cancellazione): solo 0 o 1.
       a.addebito_automatico === 0 ? 0 : 1
-    )
-    .run();
+    );
 
-  if (rate.length === 0) return;
   const stmt = db.prepare(
-    `insert into abbonamento_rate
+    `insert or ignore into abbonamento_rate
       (id, abbonamento_id, user_id, data_scadenza, importo, stato, data_pagamento, created_at)
      values (?, ?, ?, ?, ?, ?, ?, ?)`
   );
-  await db.batch(
-    rate.map((r) =>
+  await db.batch([
+    abbonamento,
+    ...rate.map((r) =>
       stmt.bind(
         r.id,
         a.id,
@@ -456,6 +461,6 @@ export async function ripristinaAbbonamento(
         r.data_pagamento,
         r.created_at
       )
-    )
-  );
+    ),
+  ]);
 }

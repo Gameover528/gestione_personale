@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { StatoErrore } from "@/core/components/Dati";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,6 +14,7 @@ import {
 } from "../queries";
 import {
   type Bolletta,
+  type BollettaInput,
   type TipoBolletta,
   TIPI,
   DIVISIONI,
@@ -22,7 +23,7 @@ import {
   quotaAltra,
   periodoRicadeInAnno,
 } from "../types";
-import { formatCurrency, formatDate, daysUntil, cn } from "@/lib/utils";
+import { formatCurrency, formatDate, daysUntil, cn, oggiIso } from "@/lib/utils";
 import { Badge } from "@/core/components/ui";
 import {
   IconButton,
@@ -92,6 +93,13 @@ export function BolletteList({
     load();
   }, [load]);
 
+  // Per gli "Annulla" dei messaggi: restano a schermo mentre si cambia filtro,
+  // e con la load di allora ricaricherebbero l'elenco coi filtri vecchi.
+  const ricarica = useRef(load);
+  useEffect(() => {
+    ricarica.current = load;
+  }, [load]);
+
   const anni = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i);
   const filtriAttivi = [tipo, stato, divisione, anno].filter(Boolean).length;
 
@@ -125,28 +133,65 @@ export function BolletteList({
         onClick: async () => {
           if (pulizia) clearTimeout(pulizia);
           await ripristinaBolletta(b);
-          load();
+          ricarica.current();
         },
       },
     });
   }
 
-  async function handlePay(b: Bolletta) {
-    await updateBolletta(b.id, {
-      stato: "pagata",
-      data_pagamento: new Date().toISOString().slice(0, 10),
+  /**
+   * Una spunta con l'annulla: un tocco sbagliato toglieva la bolletta dai "Da
+   * pagare" senza che ci si accorgesse di niente.
+   */
+  async function spunta(
+    b: Bolletta,
+    nuovi: Partial<BollettaInput>,
+    vecchi: Partial<BollettaInput>,
+    fatto: string
+  ) {
+    try {
+      await updateBolletta(b.id, nuovi);
+    } catch {
+      toast({
+        messaggio: "Non salvato: controlla la connessione e riprova.",
+        tono: "errore",
+      });
+      return;
+    }
+    ricarica.current();
+    toast({
+      messaggio: `Bolletta di ${b.fornitore} ${fatto}`,
+      azione: {
+        label: "Annulla",
+        onClick: async () => {
+          await updateBolletta(b.id, vecchi);
+          ricarica.current();
+        },
+      },
     });
-    load();
   }
 
-  async function handleDivisa(b: Bolletta) {
-    await updateBolletta(b.id, { divisione: "divisa" });
-    load();
-  }
+  const handlePay = (b: Bolletta) =>
+    spunta(
+      b,
+      { stato: "pagata", data_pagamento: oggiIso() },
+      { stato: b.stato, data_pagamento: b.data_pagamento },
+      "segnata pagata"
+    );
+
+  const handleDivisa = (b: Bolletta) =>
+    spunta(b, { divisione: "divisa" }, { divisione: b.divisione }, "segnata divisa");
 
   async function openAllegato(path: string) {
-    const url = await getAllegatoUrl(path);
-    if (url) window.open(url, "_blank");
+    try {
+      const url = await getAllegatoUrl(path);
+      if (url) window.open(url, "_blank");
+    } catch {
+      toast({
+        messaggio: "Non riesco ad aprire il PDF: controlla la connessione e riprova.",
+        tono: "errore",
+      });
+    }
   }
 
   async function exportPdf() {

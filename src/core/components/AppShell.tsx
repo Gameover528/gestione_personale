@@ -2,6 +2,8 @@ import { Sidebar } from "./Sidebar";
 import { HeaderMobile } from "./HeaderMobile";
 import { BarraInferiore } from "./BarraInferiore";
 import { AvvisoNuovaVersione } from "./AvvisoNuovaVersione";
+import { ProprietarioBozze } from "./ProprietarioBozze";
+import { RinvioSerie } from "@/modules/esercizio/components/RinvioSerie";
 import type { Ruolo } from "@/lib/auth/roles";
 
 /**
@@ -13,11 +15,13 @@ import type { Ruolo } from "@/lib/auth/roles";
  * raggiungono gli stessi punti dello schermo.
  */
 export function AppShell({
+  userId,
   userEmail,
   userNome,
   ruolo,
   children,
 }: {
+  userId: string;
   userEmail?: string;
   userNome?: string | null;
   ruolo?: Ruolo;
@@ -25,6 +29,7 @@ export function AppShell({
 }) {
   return (
     <div className="flex h-screen overflow-hidden">
+      <ProprietarioBozze utente={userId} />
       <Sidebar userEmail={userEmail} userNome={userNome} ruolo={ruolo} />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -43,6 +48,7 @@ export function AppShell({
 
       <BarraInferiore ruolo={ruolo} />
       <AvvisoNuovaVersione />
+      <RinvioSerie />
     </div>
   );
 }

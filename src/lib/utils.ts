@@ -62,6 +62,38 @@ export function numeroFacoltativo(testo: string | null | undefined): number | nu
 }
 
 /**
+ * Un numero scritto a mano con le migliaia: "2,5", "2.5", "1.234,56", "1.234".
+ * NaN se non si legge.
+ *
+ * parseNumero non basta: cambia solo la prima virgola, e "1.234,56" diventava
+ * 1,234. Qui l'ultimo separatore è quello dei decimali, tranne quando è un
+ * punto seguito da tre cifre ("1.234"): in euro e in grammi sono le migliaia.
+ */
+export function parseConMigliaia(testo: string | null | undefined): number {
+  const t = String(testo ?? "").replace(/[\s€]/g, "");
+  let pulito: string;
+  if (t.includes(",")) {
+    // Con la virgola i punti sono migliaia, a gruppi di tre.
+    if (!/^(\d+|\d{1,3}(\.\d{3})+)?,\d*$/.test(t)) return NaN;
+    pulito = t.replace(/\./g, "").replace(",", ".");
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) {
+    pulito = t.replace(/\./g, "");
+  } else pulito = t;
+  if (!/\d/.test(pulito) || !/^\d*\.?\d*$/.test(pulito)) return NaN;
+  return Number(pulito);
+}
+
+/** Un importo in euro, al centesimo. NaN se non si legge. */
+export function parseImporto(testo: string | null | undefined): number {
+  return Math.round(parseConMigliaia(testo) * 100) / 100;
+}
+
+/** Un importo da mettere in un campo da modificare: "47,9", senza simbolo. */
+export function importoInCampo(v: number): string {
+  return String(v).replace(".", ",");
+}
+
+/**
  * Fuso orario di riferimento dell'app. Serve perche' "oggi" va deciso in ora
  * locale: il Worker gira in UTC, quindi con new Date().toISOString() tra
  * mezzanotte e le 2 (ora italiana d'estate) "oggi" risulterebbe il giorno

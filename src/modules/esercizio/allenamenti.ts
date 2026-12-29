@@ -5,6 +5,7 @@ import { getDb } from "@/lib/cf";
 import { requireSessionUser } from "@/lib/auth/session";
 import { oggiIso } from "@/lib/utils";
 import { getDatiCorporei } from "@/modules/alimentazione/queries";
+import { valoriUguali, type ValoriSerie } from "./serieNonInviate";
 import { listPesate } from "@/modules/peso/queries";
 import { pesoAllaData } from "@/modules/peso/types";
 import { metMedio, kcalStimate } from "./met";
@@ -295,7 +296,7 @@ export async function ripristinaAllenamento(
 
   await db
     .prepare(
-      `insert into allenamenti (id, user_id, data, nome, durata_min, note, created_at)
+      `insert or ignore into allenamenti (id, user_id, data, nome, durata_min, note, created_at)
        values (?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(a.id, user.id, a.data, a.nome, a.durata_min, a.note, a.created_at)
@@ -303,7 +304,7 @@ export async function ripristinaAllenamento(
 
   if (serie.length === 0) return;
   const stmt = db.prepare(
-    `insert into allenamento_serie
+    `insert or ignore into allenamento_serie
       (id, allenamento_id, user_id, esercizio_id, esercizio_fonte, esercizio_nome,
        ordine, ripetizioni, peso_kg, durata_min, distanza_km)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -414,7 +415,7 @@ export async function aggiornaSerie(
   }
 ): Promise<void> {
   const user = await requireSessionUser();
-  await getDb()
+  const res = await getDb()
     .prepare(
       `update allenamento_serie
           set ripetizioni = ?, peso_kg = ?, durata_min = ?, distanza_km = ?
@@ -429,7 +430,34 @@ export async function aggiornaSerie(
       user.id
     )
     .run();
+  // Nessuna riga: la serie non c'è più, o nel browser è entrato un altro
+  // account. Tacere farebbe credere salvato un numero che non lo è.
+  if (res.meta.changes === 0) throw new Error("Serie non trovata");
   revalidatePath("/esercizio", "layout");
+}
+
+/**
+ * Rispedisce una serie rimasta sul telefono, solo se qui c'è ancora qualcosa
+ * che veniva da quel telefono (`prima`): se nel frattempo è stata corretta da
+ * un'altra parte vale la correzione. Dice com'è andata a chi tiene la coda.
+ */
+export async function rispedisciSerie(
+  id: string,
+  prima: ValoriSerie[],
+  valori: ValoriSerie
+): Promise<"salvata" | "superata" | "assente"> {
+  const user = await requireSessionUser();
+  const attuale = await getDb()
+    .prepare(
+      "select ripetizioni, peso_kg, durata_min, distanza_km from allenamento_serie where id = ? and user_id = ?"
+    )
+    .bind(id, user.id)
+    .first<ValoriSerie>();
+  if (!attuale) return "assente";
+  if (valoriUguali(attuale, valori)) return "salvata";
+  if (!Array.isArray(prima) || !prima.some((p) => valoriUguali(p, attuale))) return "superata";
+  await aggiornaSerie(id, valori);
+  return "salvata";
 }
 
 export async function eliminaSerie(id: string): Promise<void> {
@@ -449,7 +477,7 @@ export async function ripristinaSerie(
   const user = await requireSessionUser();
   await getDb()
     .prepare(
-      `insert into allenamento_serie
+      `insert or ignore into allenamento_serie
         (id, allenamento_id, user_id, esercizio_id, esercizio_fonte, esercizio_nome,
          ordine, ripetizioni, peso_kg, durata_min, distanza_km)
        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

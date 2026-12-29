@@ -122,7 +122,8 @@ export async function ripristinaPesata(p: Pesata): Promise<void> {
     .prepare(
       `insert into pesi (id, user_id, data, peso_kg, nota)
        values (?, ?, ?, ?, ?)
-       on conflict (user_id, data) do update
+       on conflict (id) do nothing
+        on conflict (user_id, data) do update
          set peso_kg = excluded.peso_kg, nota = excluded.nota, fonte = null`
     )
     .bind(p.id, user.id, p.data, p.peso_kg, p.nota)

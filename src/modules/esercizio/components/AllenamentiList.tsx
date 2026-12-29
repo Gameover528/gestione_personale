@@ -200,6 +200,7 @@ function FormNuovo({
   const [nome, setNome] = useState("");
   const [durata, setDurata] = useState("");
   const [inCorso, setInCorso] = useState(false);
+  const toast = useToast();
 
   async function salva() {
     setInCorso(true);
@@ -214,6 +215,8 @@ function FormNuovo({
       // Si apre subito la scheda: dopo aver creato la sessione la cosa che si
       // vuole fare è aggiungerci gli esercizi.
       router.push(`/esercizio/allenamento/${id}`);
+    } catch {
+      toast({ messaggio: "Allenamento non creato: controlla la connessione e riprova.", tono: "errore" });
     } finally {
       setInCorso(false);
     }

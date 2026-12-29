@@ -68,7 +68,12 @@ export function SchedaDettaglio({ id }: { id: string }) {
   }, [load]);
 
   async function handleElimina(voceId: string, nome: string) {
-    await eliminaEsercizioScheda(voceId);
+    try {
+      await eliminaEsercizioScheda(voceId);
+    } catch {
+      toast({ messaggio: `"${nome}" non è stato tolto: controlla la connessione e riprova.`, tono: "errore" });
+      return;
+    }
     load();
     toast({ messaggio: `"${nome}" tolto dalla scheda` });
   }
@@ -78,6 +83,8 @@ export function SchedaDettaglio({ id }: { id: string }) {
     try {
       const idAllenamento = await iniziaDaScheda(id, data);
       router.push(`/esercizio/allenamento/${idAllenamento}`);
+    } catch {
+      toast({ messaggio: "Allenamento non creato: controlla la connessione e riprova.", tono: "errore" });
     } finally {
       setAvvio(false);
     }
@@ -280,6 +287,8 @@ function FormVoce({
       });
       onCambia();
       onAggiunta();
+    } catch {
+      setErrore("Esercizio non aggiunto: controlla la connessione e riprova.");
     } finally {
       setInCorso(false);
     }

@@ -44,7 +44,13 @@ export function SchedeList() {
 
   async function crea() {
     if (!nome.trim()) return;
-    const id = await creaScheda(nome.trim(), null);
+    let id: string;
+    try {
+      id = await creaScheda(nome.trim(), null);
+    } catch {
+      toast({ messaggio: "Scheda non creata: controlla la connessione e riprova.", tono: "errore" });
+      return;
+    }
     setNome("");
     setNuovaAperta(false);
     router.push(`/esercizio/schede/${id}`);
@@ -79,6 +85,8 @@ export function SchedeList() {
     try {
       const id = await iniziaDaScheda(s.id);
       router.push(`/esercizio/allenamento/${id}`);
+    } catch {
+      toast({ messaggio: "Allenamento non creato: controlla la connessione e riprova.", tono: "errore" });
     } finally {
       setAvvio(null);
     }

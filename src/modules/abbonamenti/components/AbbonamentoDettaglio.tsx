@@ -18,17 +18,18 @@ import {
   type AbbonamentoResult,
 } from "../queries";
 import { type Abbonamento, type Rata, frequenzaLabel, LABEL_STATO_ABBONAMENTO, oggiISO } from "../types";
-import { cn, formatCurrency, formatDate } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, importoInCampo, parseImporto } from "@/lib/utils";
 import { Card, CardTitle, Badge } from "@/core/components/ui";
 import {
   IconButton,
+  NumberInput,
   bottoneClass,
   bottonePrimarioClass,
   inputClass,
 } from "@/core/components/controls";
 import { useToast } from "@/core/components/Toast";
 import { Pause, Play, XCircle, Trash2, Check, CheckCheck, Undo2 } from "lucide-react";
-import { MessaggioErrore } from "@/core/components/MessaggioErrore";
+import { MessaggioErrore, useErroreModulo } from "@/core/components/MessaggioErrore";
 
 const initialState: AbbonamentoResult = {};
 
@@ -37,6 +38,8 @@ export function AbbonamentoDettaglio({ abbonamento }: { abbonamento: Abbonamento
   const toast = useToast();
   const [state, formAction, isPending] = useActionState(aggiornaAbbonamentoAction, initialState);
   const [rate, setRate] = useState<Rata[] | null>(null);
+  const [importo, setImporto] = useState(importoInCampo(Number(abbonamento.importo)));
+  const [erroreImporto, setErroreImporto] = useErroreModulo();
 
   const [erroreRate, setErroreRate] = useState(false);
   const caricaRate = useCallback(() => {
@@ -160,7 +163,15 @@ export function AbbonamentoDettaglio({ abbonamento }: { abbonamento: Abbonamento
           </span>
         </div>
 
-        <form action={formAction} className="max-w-md space-y-4">
+        <form
+          action={formAction}
+          onSubmit={(e) => {
+            const ok = parseImporto(importo) > 0;
+            setErroreImporto(ok ? null : "L'importo non si legge: scrivilo così, 9,99 oppure 1.234,56.", "importo");
+            if (!ok) e.preventDefault();
+          }}
+          className="max-w-md space-y-4"
+        >
           <input type="hidden" name="id" value={abbonamento.id} />
           <div className="flex flex-col gap-1">
             <label htmlFor="nome" className="text-sm font-medium">
@@ -172,15 +183,14 @@ export function AbbonamentoDettaglio({ abbonamento }: { abbonamento: Abbonamento
             <label htmlFor="importo" className="text-sm font-medium">
               Importo per rata
             </label>
-            <input
+            <NumberInput
               id="importo"
               name="importo"
-              type="number"
-              step="0.01"
-              min="0"
-              defaultValue={abbonamento.importo}
+              value={importo}
+              onChange={setImporto}
               required
-              className={inputClass}
+              aria-invalid={erroreImporto ? true : undefined}
+              aria-describedby={erroreImporto ? "errore-importo" : undefined}
             />
             <p className="text-xs text-muted-foreground">
               Vale solo per le rate future: quelle già generate mantengono l&apos;importo storico.
@@ -212,7 +222,16 @@ export function AbbonamentoDettaglio({ abbonamento }: { abbonamento: Abbonamento
               </span>
             </span>
           </label>
-          <MessaggioErrore tentativo={state}>{state.error}</MessaggioErrore>
+          <MessaggioErrore
+            id="errore-importo"
+            campo="importo"
+            tentativo={erroreImporto ?? undefined}
+          >
+            {erroreImporto?.testo}
+          </MessaggioErrore>
+          <MessaggioErrore tentativo={state}>
+            {erroreImporto ? null : state.error}
+          </MessaggioErrore>
           <button
             type="submit"
             disabled={isPending}

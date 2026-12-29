@@ -20,6 +20,7 @@ import { hrefAttivo } from "@/core/navigazione/barra";
 import { cn, iniziali } from "@/lib/utils";
 import type { Ruolo } from "@/lib/auth/roles";
 import { ThemeToggle } from "@/core/theme/ThemeToggle";
+import { svuotaBozze } from "@/core/bozza";
 
 export function Sidebar({
   userEmail,
@@ -200,6 +201,7 @@ export function Sidebar({
                   </Link>
                   <form
                     action="/auth/signout"
+                    onSubmit={svuotaBozze}
                     method="post"
                     className="border-t"
                   >

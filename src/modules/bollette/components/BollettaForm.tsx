@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createBolletta, updateBolletta, removeAllegato } from "../queries";
 import { getBollettePreferenze } from "@/modules/impostazioni/queries";
@@ -15,8 +15,10 @@ import {
   LIMITE_ALLEGATO_BYTE,
   quotaAltra,
 } from "../types";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, importoInCampo, parseImporto } from "@/lib/utils";
+import { AvvisoBozza, useBozza } from "@/core/bozza";
 import {
+  NumberInput,
   bottoneClass,
   bottonePrimarioClass,
   inputClass,
@@ -64,7 +66,7 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
   const [fornitore, setFornitore] = useState(initial?.fornitore ?? "");
   const [tipo, setTipo] = useState<TipoBolletta>(initial?.tipo ?? "luce");
   const [importo, setImporto] = useState(
-    initial ? String(initial.importo) : ""
+    initial ? importoInCampo(Number(initial.importo)) : ""
   );
   const [dataScadenza, setDataScadenza] = useState(
     initial?.data_scadenza ?? ""
@@ -89,6 +91,11 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
     initial ? String(initial.persone_altre) : "2"
   );
 
+  /** Da quando una bozza ha rimesso le sue persone, i valori di default no. */
+  const personeRiprese = useRef(false);
+  /** Le persone delle Preferenze, anche se una bozza non le ha fatte usare. */
+  const personePreferite = useRef<{ tue: string; altre: string } | null>(null);
+
   // Per una nuova bolletta, precompila la divisione con i valori di default
   // impostati in Impostazioni → Preferenze moduli.
   useEffect(() => {
@@ -96,6 +103,8 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
     // Solo una precompilazione: se non arriva restano i valori di partenza.
     getBollettePreferenze()
       .then((p) => {
+        personePreferite.current = { tue: String(p.persone_tue), altre: String(p.persone_altre) };
+        if (personeRiprese.current) return;
         setPersoneTue(String(p.persone_tue));
         setPersoneAltre(String(p.persone_altre));
       })
@@ -116,6 +125,37 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // I PDF non si possono tenere da parte: vanno riscelti, e l'avviso lo dice.
+  const [toccato, setToccato] = useState(false);
+  /** Le persone le ha scelte chi scrive, non le Preferenze. */
+  const [personeToccate, setPersoneToccate] = useState(false);
+  /** Per ridisegnare vuoti i campi file: il browser tiene il nome da sé. */
+  const [giroFile, setGiroFile] = useState(0);
+  const bozza = useBozza(
+    initial ? `bolletta:${initial.id}` : "bolletta:nuova",
+    { fornitore, tipo, importo, dataScadenza, stato, dataPagamento, periodoInizio, periodoFine, divisione, personeTue, personeAltre, personeToccate, note },
+    (b) => {
+      setFornitore(b.fornitore);
+      setTipo(b.tipo);
+      setImporto(b.importo);
+      setDataScadenza(b.dataScadenza);
+      setStato(b.stato);
+      setDataPagamento(b.dataPagamento);
+      setPeriodoInizio(b.periodoInizio);
+      setPeriodoFine(b.periodoFine);
+      setDivisione(b.divisione);
+      // Se le aveva messe il modulo, valgono le Preferenze di adesso.
+      setPersoneToccate(b.personeToccate);
+      if (b.personeToccate) {
+        personeRiprese.current = true;
+        setPersoneTue(b.personeTue);
+        setPersoneAltre(b.personeAltre);
+      }
+      setNote(b.note);
+    },
+    toccato
+  );
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -126,6 +166,10 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
       }
       if (periodoFine < periodoInizio) {
         throw new Error("Il periodo 'al' non puo' precedere il 'dal'.");
+      }
+      const euro = parseImporto(importo);
+      if (Number.isNaN(euro)) {
+        throw new Error("L'importo non si legge: scrivilo così, 47,90 oppure 1.234,56.");
       }
 
       // Il tipo dichiarato dal browser è solo un primo filtro (alcuni telefoni
@@ -151,7 +195,7 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
       const payload = (): BollettaInput => ({
         fornitore: fornitore.trim(),
         tipo,
-        importo: parseFloat(importo || "0"),
+        importo: euro,
         data_scadenza: dataScadenza,
         stato,
         data_pagamento: stato === "pagata" ? dataPagamento || null : null,
@@ -199,6 +243,7 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
       ].filter((p): p is string => !!p);
       await Promise.allSettled(superati.map((p) => removeAllegato(p)));
 
+      bozza.chiudi();
       router.push("/bollette");
       router.refresh();
     } catch (err) {
@@ -221,7 +266,31 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-xl space-y-4">
+    <form
+      onSubmit={handleSubmit}
+      // Le persone di default arrivano da sole dopo l'apertura: c'è una bozza
+      // da tenere solo se qualcuno ha toccato un campo.
+      onChange={() => setToccato(true)}
+      className="max-w-xl space-y-4"
+    >
+      <AvvisoBozza
+        ripresa={bozza.ripresa}
+        onRicomincia={() => {
+          bozza.ricomincia();
+          setToccato(false);
+          // "Da capo" è com'era il modulo appena aperto: con le persone delle
+          // Preferenze, e con gli allegati di partenza.
+          personeRiprese.current = false;
+          setPersoneTue(initial ? String(initial.persone_tue) : (personePreferite.current?.tue ?? "3"));
+          setPersoneAltre(initial ? String(initial.persone_altre) : (personePreferite.current?.altre ?? "2"));
+          setGiroFile((g) => g + 1);
+          setFile(null);
+          setFilePagamento(null);
+          setAllegatoPath(initial?.allegato_path ?? null);
+          setPagamentoPath(initial?.pagamento_path ?? null);
+        }}
+        nota="Se avevi scelto un PDF, sceglilo di nuovo."
+      />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Fornitore">
           <input
@@ -246,15 +315,7 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
           </select>
         </Field>
         <Field label="Importo (€)">
-          <input
-            required
-            type="number"
-            step="0.01"
-            min="0"
-            value={importo}
-            onChange={(e) => setImporto(e.target.value)}
-            className={inputClass}
-          />
+          <NumberInput required value={importo} onChange={setImporto} placeholder="47,90" />
         </Field>
         <Field label="Data scadenza">
           <input
@@ -329,7 +390,10 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
                 type="number"
                 min="0"
                 value={personeTue}
-                onChange={(e) => setPersoneTue(e.target.value)}
+                onChange={(e) => {
+                  setPersoneToccate(true);
+                  setPersoneTue(e.target.value);
+                }}
                 className={inputClass}
               />
             </Field>
@@ -338,7 +402,10 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
                 type="number"
                 min="0"
                 value={personeAltre}
-                onChange={(e) => setPersoneAltre(e.target.value)}
+                onChange={(e) => {
+                  setPersoneToccate(true);
+                  setPersoneAltre(e.target.value);
+                }}
                 className={inputClass}
               />
             </Field>
@@ -348,7 +415,7 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
             <span className="font-semibold text-foreground">
               {formatCurrency(
                 quotaAltra(
-                  parseFloat(importo || "0"),
+                  parseImporto(importo) || 0,
                   parseInt(personeTue || "0", 10),
                   parseInt(personeAltre || "0", 10)
                 )
@@ -382,6 +449,7 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
         ) : (
           <>
             <input
+              key={giroFile}
               type="file"
               accept="application/pdf"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
@@ -415,6 +483,7 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
         ) : (
           <>
             <input
+              key={giroFile}
               type="file"
               accept="application/pdf"
               onChange={(e) => setFilePagamento(e.target.files?.[0] ?? null)}
@@ -445,7 +514,10 @@ export function BollettaForm({ initial }: { initial?: Bolletta }) {
         </button>
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={() => {
+            bozza.chiudi();
+            router.back();
+          }}
           className={bottoneClass}
         >
           Annulla

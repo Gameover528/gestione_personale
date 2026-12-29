@@ -185,7 +185,7 @@ export async function ripristinaBolletta(b: Bolletta): Promise<void> {
   const user = await requireSessionUser();
   await getDb()
     .prepare(
-      `insert into bollette
+      `insert or ignore into bollette
         (id, user_id, fornitore, tipo, importo, data_scadenza, stato, data_pagamento,
          note, allegato_path, pagamento_path, divisione, persone_tue, persone_altre,
          periodo_inizio, periodo_fine, created_at)

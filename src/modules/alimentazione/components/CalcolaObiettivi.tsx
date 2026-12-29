@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { saveDatiCorporei } from "../queries";
 import {
   ATTIVITA,
   OBIETTIVI_PESO,
@@ -9,10 +8,11 @@ import {
   problemaDatiCorporei,
   kcalMinime,
   type DatiCorporei,
+  type DatiCorporeiLetti,
 } from "../types";
 import { NumberField, inputClass } from "@/core/components/controls";
 import { Calculator } from "lucide-react";
-import { parseNumero } from "@/lib/utils";
+import { formatDate, parseNumero } from "@/lib/utils";
 import { MessaggioErrore } from "@/core/components/MessaggioErrore";
 
 const VUOTI = { eta: "", peso: "", altezza: "" };
@@ -26,8 +26,9 @@ export function CalcolaObiettivi({
   iniziali,
   onProposta,
 }: {
-  iniziali: DatiCorporei | null;
-  onProposta: (proposta: ReturnType<typeof obiettiviProposti>) => void;
+  iniziali: DatiCorporeiLetti | null;
+  /** Riceve anche i dati: si salvano insieme agli obiettivi, non prima. */
+  onProposta: (proposta: ReturnType<typeof obiettiviProposti>, dati: DatiCorporei) => void;
 }) {
   const [aperto, setAperto] = useState(false);
   const [sesso, setSesso] = useState<DatiCorporei["sesso"]>(
@@ -63,20 +64,13 @@ export function CalcolaObiettivi({
   const fuoriScala = completo ? problemaDatiCorporei(dati) : null;
   const proposta = completo && !fuoriScala ? obiettiviProposti(dati) : null;
 
-  async function applica() {
+  function applica() {
     if (!proposta) {
       setErrore(fuoriScala ?? "Compila età, peso e altezza.");
       return;
     }
     setErrore(null);
-    onProposta(proposta);
-    // I dati restano salvati tra le preferenze: la prossima volta il
-    // calcolo è già compilato.
-    try {
-      await saveDatiCorporei(dati);
-    } catch {
-      // se non riusciamo a salvare le preferenze la proposta resta valida
-    }
+    onProposta(proposta, dati);
   }
 
   if (!aperto) {
@@ -137,6 +131,13 @@ export function CalcolaObiettivi({
           onChange={(v) => setCampi((p) => ({ ...p, altezza: v }))}
         />
       </div>
+      {iniziali?.pesata_del && (
+        <p className="text-xs text-muted-foreground">
+          Ultima pesata: {String(iniziali.peso_kg).replace(".", ",")} kg il{" "}
+          {formatDate(iniziali.pesata_del)}. Se cambi il peso, salvando gli
+          obiettivi diventa la pesata di oggi.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1">

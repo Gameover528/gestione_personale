@@ -95,6 +95,14 @@ export const NON_RILASCIATO: NonRilasciato | null = {
   migrazioni: [
   ],
   modifiche: [
+    { categoria: "corretto", testo: "In palestra senza rete le serie non si perdono più: se un numero non si salva compare un avviso, resta sul telefono e riparte da solo quando torna la connessione o riapri l'app, da qualunque pagina. Prima restava a schermo ma non era salvato." },
+    { categoria: "corretto", testo: "Creare un allenamento, avviare una scheda, aggiungere o togliere esercizi e le azioni sugli utenti dicono quando non sono riusciti. Vale anche per «Annulla» nelle notifiche." },
+    { categoria: "aggiunto", testo: "Una ricetta, un alimento o una bolletta a metà si ritrovano: se chiudi per sbaglio, torni indietro o ricarichi la pagina, l'app riprende quello che stavi scrivendo." },
+    { categoria: "corretto", testo: "Nelle ricette si scrivono i grammi con la virgola, come 2,5: prima diventavano 25." },
+    { categoria: "corretto", testo: "«Usa questi valori» nel calcolatore degli obiettivi non registra più una pesata di oggi col peso vecchio, e non cancella la nota della pesata. Il peso entra nel registro solo se lo cambi e solo quando salvi." },
+    { categoria: "corretto", testo: "Gli importi di bollette e abbonamenti accettano la virgola e le migliaia, come 47,90 e 1.234,56." },
+    { categoria: "aggiunto", testo: "«Segna come pagata» e «Segna come divisa» offrono Annulla, e dicono se il salvataggio non riesce." },
+    { categoria: "corretto", testo: "Se il salvataggio di un piatto si interrompe, la ricetta resta com'era invece di perdere gli ingredienti." },
   ],
 };
 

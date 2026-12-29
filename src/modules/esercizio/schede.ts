@@ -133,13 +133,13 @@ export async function ripristinaScheda(
   const db = getDb();
 
   await db
-    .prepare("insert into schede (id, user_id, nome, note, created_at) values (?, ?, ?, ?, ?)")
+    .prepare("insert or ignore into schede (id, user_id, nome, note, created_at) values (?, ?, ?, ?, ?)")
     .bind(s.id, user.id, s.nome, s.note, s.created_at)
     .run();
 
   if (esercizi.length === 0) return;
   const stmt = db.prepare(
-    `insert into scheda_esercizi
+    `insert or ignore into scheda_esercizi
       (id, scheda_id, user_id, esercizio_id, esercizio_fonte, esercizio_nome,
        ordine, serie, ripetizioni, peso_kg, durata_min, distanza_km)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

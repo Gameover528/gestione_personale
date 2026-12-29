@@ -3,17 +3,18 @@
 import { useEffect, useState } from "react";
 import { StatoErrore } from "@/core/components/Dati";
 import { useRouter } from "next/navigation";
-import { getDatiCorporei, getObiettivi, saveObiettivi } from "../queries";
+import { getDatiCorporei, getObiettivi, saveDatiCorporei, saveObiettivi } from "../queries";
 import {
   NUTRIENTI,
   type DatiCorporei,
+  type DatiCorporeiLetti,
   type Obiettivo,
   type Nutriente,
 } from "../types";
 import { CalcolaObiettivi } from "./CalcolaObiettivi";
 import { NumberInput, inputClass } from "@/core/components/controls";
 import { useToast } from "@/core/components/Toast";
-import { parseNumero } from "@/lib/utils";
+import { oggiIso, parseNumero } from "@/lib/utils";
 
 type Riga = { valore: string; tipo: "min" | "max" };
 
@@ -32,16 +33,21 @@ export function ObiettiviForm({
   embedded?: boolean;
   /** Se assenti, vengono caricati dal client (uso incorporato nelle preferenze). */
   iniziali?: Obiettivo[];
-  datiCorporeiIniziali?: DatiCorporei | null;
+  datiCorporeiIniziali?: DatiCorporeiLetti | null;
 } = {}) {
   const router = useRouter();
   const toast = useToast();
   const [righe, setRighe] = useState<Record<Nutriente, Riga>>(() =>
     righeDaObiettivi(iniziali ?? [])
   );
-  const [corpo, setCorpo] = useState<DatiCorporei | null>(
+  const [corpo, setCorpo] = useState<DatiCorporeiLetti | null>(
     datiCorporeiIniziali ?? null
   );
+  /**
+   * I dati usati nel calcolatore, in attesa di "Salva". Prima li salvava già
+   * "Usa questi valori", pesata compresa, anche se poi non si salvava niente.
+   */
+  const [corpoUsato, setCorpoUsato] = useState<DatiCorporei | null>(null);
   const [salvando, setSalvando] = useState(false);
   /*
     Aperto dal diario il modulo arriva senza dati e li legge da sé. Finché non
@@ -94,7 +100,8 @@ export function ObiettiviForm({
     grassi: number;
     carboidrati: number;
     fibre: number;
-  }) {
+  }, dati: DatiCorporei) {
+    setCorpoUsato(dati);
     setRighe((prev) => ({
       ...prev,
       kcal: { valore: String(p.kcal), tipo: "max" },
@@ -116,6 +123,15 @@ export function ObiettiviForm({
     }));
     try {
       await saveObiettivi(list);
+      if (corpoUsato) {
+        await saveDatiCorporei(corpoUsato, corpo?.peso_kg ?? null);
+        // Da qui il peso di partenza è questo: salvando di nuovo non è cambiato.
+        setCorpo({
+          ...corpoUsato,
+          pesata_del: corpoUsato.peso_kg === corpo?.peso_kg ? corpo.pesata_del : oggiIso(),
+        });
+        setCorpoUsato(null);
+      }
       toast({ messaggio: "Obiettivi salvati." });
       router.refresh();
     } catch {

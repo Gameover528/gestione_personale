@@ -32,10 +32,25 @@ import {
   bottonePrimarioClass,
 } from "@/core/components/controls";
 import { Search, Trash2 } from "lucide-react";
-import { cn, parseNumero } from "@/lib/utils";
+import { cn, parseConMigliaia, parseNumero } from "@/lib/utils";
 import { MessaggioErrore, useErroreModulo } from "@/core/components/MessaggioErrore";
+import { AvvisoBozza, useBozza } from "@/core/bozza";
 
 type CampiValori = Record<Nutriente, string>;
+
+/**
+ * Un ingrediente mentre lo si scrive: i grammi restano il testo digitato.
+ *
+ * Prima il campo rimetteva a ogni tasto il numero appena letto: "2," tornava
+ * "2" e "2,5" diventava "25", e svuotandolo compariva uno "0".
+ */
+type IngredienteInModifica = IngredienteInput & { grammi: string };
+
+/** I grammi come si scrivono: "1.000" è un chilo. 0 se non si legge. */
+const grammiDaTesto = (v: string) => parseConMigliaia(v) || 0;
+
+/** Dove l'editor tiene la bozza: una per il piatto nuovo, una per ogni piatto. */
+export const BOZZA_PIATTO_NUOVO = "piatto:nuovo";
 
 const CAMPI_VUOTI: CampiValori = {
   kcal: "",
@@ -136,11 +151,12 @@ export function PiattoEditor({
     initial?.tipo === "diretto" ? campiDaValori(da100(initial)) : CAMPI_VUOTI
   );
 
-  const [ingredienti, setIngredienti] = useState<IngredienteInput[]>(
+  const [ingredienti, setIngredienti] = useState<IngredienteInModifica[]>(
     initial?.ingredienti.map((i) => ({
       nome_alimento: i.nome_alimento,
       marca: i.marca,
       quantita_g: i.quantita_g,
+      grammi: String(i.quantita_g).replace(".", ","),
       kcal_100: i.kcal_100,
       proteine_100: i.proteine_100,
       carboidrati_100: i.carboidrati_100,
@@ -181,13 +197,36 @@ export function PiattoEditor({
           ? scalaValori(valoriDaCampi(campi), 100 / grammiPorzione)
           : { ...VALORI_ZERO };
 
+  const bozza = useBozza(
+    initial ? `piatto:${initial.id}` : BOZZA_PIATTO_NUOVO,
+    { nome, marca, tipo, porzioneNome, porzioneG, base, campi, ingredienti, mNome, mGrammi, mKcal, mPro, mCarb, mGras },
+    (b) => {
+      setNome(b.nome);
+      setMarca(b.marca);
+      setTipo(tipoFisso ?? b.tipo);
+      setPorzioneNome(b.porzioneNome);
+      setPorzioneG(b.porzioneG);
+      setBase(b.base);
+      setCampi(b.campi);
+      setIngredienti(b.ingredienti);
+      setMNome(b.mNome);
+      setMGrammi(b.mGrammi);
+      setMKcal(b.mKcal);
+      setMPro(b.mPro);
+      setMCarb(b.mCarb);
+      setMGras(b.mGras);
+    }
+  );
+
   function aggiungiDaRicerca(r: AlimentoRicerca) {
+    const grammi = r.porzione_g && r.porzione_g > 0 ? r.porzione_g : 100;
     setIngredienti((prev) => [
       ...prev,
       {
         nome_alimento: r.nome,
         marca: r.marca || null,
-        quantita_g: r.porzione_g && r.porzione_g > 0 ? r.porzione_g : 100,
+        quantita_g: grammi,
+        grammi: String(grammi).replace(".", ","),
         kcal_100: r.per100.kcal,
         proteine_100: r.per100.proteine,
         carboidrati_100: r.per100.carboidrati,
@@ -207,7 +246,8 @@ export function PiattoEditor({
       {
         nome_alimento: mNome.trim(),
         marca: null,
-        quantita_g: parseNumero(mGrammi),
+        quantita_g: grammiDaTesto(mGrammi),
+        grammi: mGrammi,
         kcal_100: parseNumero(mKcal),
         proteine_100: parseNumero(mPro),
         carboidrati_100: parseNumero(mCarb),
@@ -229,7 +269,7 @@ export function PiattoEditor({
   function setGrammi(idx: number, v: string) {
     setIngredienti((prev) =>
       prev.map((it, i) =>
-        i === idx ? { ...it, quantita_g: parseNumero(v) } : it
+        i === idx ? { ...it, grammi: v, quantita_g: grammiDaTesto(v) } : it
       )
     );
   }
@@ -245,6 +285,11 @@ export function PiattoEditor({
     }
     if (tipo === "composto" && ingredienti.length === 0) {
       setError("Aggiungi almeno un ingrediente.");
+      return;
+    }
+    const senzaGrammi = ingredienti.find((i) => !(i.quantita_g > 0));
+    if (tipo === "composto" && senzaGrammi) {
+      setError(`Indica quanti grammi di ${senzaGrammi.nome_alimento}.`);
       return;
     }
     if (tipo === "diretto") {
@@ -270,14 +315,17 @@ export function PiattoEditor({
       porzione_nome: porzioneNome.trim() || null,
       porzione_g: grammiPorzione > 0 ? grammiPorzione : null,
     };
+    // Il testo dei grammi serve solo al campo: al server va il numero.
+    const daSalvare = ingredienti.map(({ grammi: _testo, ...i }) => i);
     try {
       let id: string;
       if (initial) {
-        await updatePiatto(initial.id, input, ingredienti);
+        await updatePiatto(initial.id, input, daSalvare);
         id = initial.id;
       } else {
-        id = await createPiatto(input, ingredienti);
+        id = await createPiatto(input, daSalvare);
       }
+      bozza.chiudi();
       if (onSalvato) {
         setSalvando(false);
         onSalvato(id);
@@ -293,6 +341,7 @@ export function PiattoEditor({
 
   return (
     <div className="max-w-2xl space-y-5">
+      <AvvisoBozza ripresa={bozza.ripresa} onRicomincia={bozza.ricomincia} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1">
           <span className="text-sm font-medium">Nome</span>
@@ -366,7 +415,7 @@ export function PiattoEditor({
                         {it.nome_alimento}
                       </span>
                       <NumberInput
-                        value={String(it.quantita_g)}
+                        value={it.grammi}
                         onChange={(v) => setGrammi(idx, v)}
                         aria-label={`Grammi di ${it.nome_alimento}`}
                         className="w-20"
@@ -567,7 +616,12 @@ export function PiattoEditor({
           {salvando ? "Salvataggio…" : (etichettaSalva ?? "Salva piatto")}
         </button>
         <button
-          onClick={onAnnulla ?? (() => router.push("/alimentazione/piatti"))}
+          onClick={() => {
+            // "Annulla" è una scelta: qui la bozza si butta.
+            bozza.chiudi();
+            if (onAnnulla) onAnnulla();
+            else router.push("/alimentazione/piatti");
+          }}
           className={bottoneClass}
         >
           Annulla
